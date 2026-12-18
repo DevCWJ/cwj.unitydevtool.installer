@@ -26,6 +26,13 @@
       "source": "registry",
       "spec": "com.unity.nuget.newtonsoft-json",
       "minVersion": "3.2.1"
+    },
+    {
+      "id": "com.unity.nuget.mono-cecil",
+      "displayName": "Mono Cecil",
+      "source": "registry",
+      "spec": "com.unity.nuget.mono-cecil",
+      "minVersion": "1.10.1"
     }
   ],
   "extraTargets": []
