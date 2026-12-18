@@ -1,0 +1,11 @@
+{
+  "name": "CWJ.UnityDevToolSetup.Editor",
+  "rootNamespace": "CWJ.UnityDevToolSetup",
+  "includePlatforms": [
+    "Editor"
+  ],
+  "references": [],
+  "defineConstraints": [],
+  "versionDefines": [],
+  "autoReferenced": false
+}
