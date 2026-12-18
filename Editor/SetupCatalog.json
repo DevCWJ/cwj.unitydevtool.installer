@@ -33,6 +33,13 @@
       "source": "registry",
       "spec": "com.unity.nuget.mono-cecil",
       "minVersion": "1.10.1"
+    },
+    {
+      "id": "com.annulusgames.lit-motion",
+      "displayName": "LitMotion",
+      "source": "git",
+      "spec": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
+      "minVersion": "2.0.0"
     }
   ],
   "extraTargets": []
