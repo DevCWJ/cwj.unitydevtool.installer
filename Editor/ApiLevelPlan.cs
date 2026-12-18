@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
-#if UNITY_6000_0_OR_NEWER
 using UnityEditor.Build.Profile;
-#endif
 
 namespace CWJ.UnityDevToolSetup
 {
@@ -15,10 +13,8 @@ namespace CWJ.UnityDevToolSetup
         internal bool IsInherited, IsBlocked;
         internal ApiCompatibilityLevel Current;
         internal bool IsMatch => !IsBlocked && (int)Current == (int)ApiLevelPlan.Expected;
-#if UNITY_6000_0_OR_NEWER
         internal BuildProfile Profile;
         internal PlayerSettings Settings;
-#endif
     }
 
     internal static class ApiLevelPlan
@@ -38,7 +34,6 @@ namespace CWJ.UnityDevToolSetup
             {
                 var extras = SetupCatalog.Read().extraTargets;
                 var profileTargets = new List<string>();
-#if UNITY_6000_0_OR_NEWER
                 if (!ProfileAccess6000.Bind(out var reason))
                 {
                     throw new InvalidOperationException(reason);
@@ -65,18 +60,9 @@ namespace CWJ.UnityDevToolSetup
                         Block(rows, owner, ex);
                     }
                 }
-#endif
                 owner = DefaultOwner;
                 var targets = TargetPlan.Resolve(profileTargets, extras);
-#if UNITY_6000_0_OR_NEWER
                 AddRows(rows, owner, null, global, targets, false);
-#else
-                foreach (var name in targets)
-                {
-                    rows.Add(new ApiLevelRow { OwnerName = owner, TargetName = name,
-                        Current = PlayerSettings.GetApiCompatibilityLevel(TargetPlan.Named(name)) });
-                }
-#endif
             }
             catch (Exception ex)
             {
@@ -90,7 +76,6 @@ namespace CWJ.UnityDevToolSetup
             rows.Add(new ApiLevelRow { OwnerName = owner, IsBlocked = true, BlockReason = ex.GetBaseException().Message });
         }
 
-#if UNITY_6000_0_OR_NEWER
         internal static Dictionary<string, SerializedProperty> Properties(SerializedObject obj)
         {
             var scalar = obj.FindProperty("apiCompatibilityLevel");
@@ -137,6 +122,5 @@ namespace CWJ.UnityDevToolSetup
                 rows.Add(row);
             }
         }
-#endif
     }
 }

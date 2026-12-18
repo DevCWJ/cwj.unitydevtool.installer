@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
-#if UNITY_6000_0_OR_NEWER
 using UnityEditor.Build.Profile;
-#endif
 
 namespace CWJ.UnityDevToolSetup
 {
@@ -33,14 +31,12 @@ namespace CWJ.UnityDevToolSetup
                 {
                     if (owner.Key == ApiLevelPlan.DefaultOwner)
                     {
-                        ApplyDefault(owner, rows);
+                        ApplyDefault();
                     }
-#if UNITY_6000_0_OR_NEWER
                     else
                     {
                         ApplyOverride(owner.First());
                     }
-#endif
                     messages.Add("Applied: " + owner.Key);
                 }
                 catch (Exception ex)
@@ -57,37 +53,14 @@ namespace CWJ.UnityDevToolSetup
             return ApiLevelPlan.IsPass(after) && messages.All(line => !line.StartsWith("Incomplete:"));
         }
 
-        private static void ApplyDefault(IEnumerable<ApiLevelRow> changes, List<ApiLevelRow> rows)
+        private static void ApplyDefault()
         {
-#if UNITY_6000_0_OR_NEWER
             var settings = ProfileAccess6000.ReadGlobal();
-            if (!BuildProfile.GetActiveBuildProfile() && !rows.Any(row => row.Profile && !row.IsInherited))
-            {
-                //없는 키는 scalar로 상속되므로 public setter에 넘기지 않음
-                using var obj = new SerializedObject(settings);
-                var keys = ApiLevelPlan.Properties(obj);
-                foreach (var row in changes)
-                {
-                    if (row.TargetName != ApiLevelPlan.Scalar && keys.ContainsKey(row.TargetName))
-                    {
-                        PlayerSettings.SetApiCompatibilityLevel(TargetPlan.Named(row.TargetName), ApiLevelPlan.Expected);
-                    }
-                }
-            }
-            if (Write(settings))
-            {
-                EditorUtility.SetDirty(settings);
-            }
-#else
-            foreach (var row in changes)
-            {
-                PlayerSettings.SetApiCompatibilityLevel(TargetPlan.Named(row.TargetName), ApiLevelPlan.Expected);
-            }
-#endif
+            Write(settings);
+            EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();
         }
 
-#if UNITY_6000_0_OR_NEWER
         private static void ApplyOverride(ApiLevelRow row)
         {
             var settings = ProfileAccess6000.ReadOverride(row.Profile);
@@ -113,6 +86,5 @@ namespace CWJ.UnityDevToolSetup
             }
             return obj.ApplyModifiedPropertiesWithoutUndo();
         }
-#endif
     }
 }
