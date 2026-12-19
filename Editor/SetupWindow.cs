@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using CWJ.InstallerApproval;
 
 namespace CWJ.UnityDevToolSetup
 {
@@ -14,6 +15,15 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
+        private const string GuidDisclosure =
+            "An online approval check sends this Unity project's product GUID to the approval service.";
+
+        private Guid _checkedGuid;
+        private double _nextApprovalUpdate;
+        private bool _hasCheckedGuid;
+        private bool _retryApproval;
+        private string _approvalStatus;
+        private bool _canInstall;
 
         [MenuItem("Tools/CWJ/UnityDevTool Installer")]
         internal static void Open() => GetWindow<SetupWindow>("UnityDevTool Installer");
@@ -23,6 +33,54 @@ namespace CWJ.UnityDevToolSetup
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
+            EditorApplication.update += UpdateApproval;
+        }
+
+        private void OnDisable()
+        {
+            EditorApplication.update -= UpdateApproval;
+        }
+
+        private void UpdateApproval()
+        {
+            if (EditorApplication.timeSinceStartup < _nextApprovalUpdate)
+            {
+                return;
+            }
+
+            _nextApprovalUpdate = EditorApplication.timeSinceStartup + 0.25;
+            if (GetToolInstallBlocker() != null)
+            {
+                return;
+            }
+
+            var guid = PlayerSettings.productGUID;
+            if (_retryApproval)
+            {
+                _retryApproval = false;
+                _checkedGuid = guid;
+                _hasCheckedGuid = true;
+                Approval.Retry();
+            }
+            else if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
+            {
+                _checkedGuid = guid;
+                _hasCheckedGuid = true;
+                if (Approval.IsConfigured && !Approval.CanInstall && !Approval.IsChecking)
+                {
+                    UnityEngine.Debug.Log(GuidDisclosure);
+                }
+                Approval.Check();
+            }
+
+            var status = Approval.Status;
+            var canInstall = Approval.CanInstall;
+            if (!string.Equals(_approvalStatus, status, StringComparison.Ordinal) || _canInstall != canInstall)
+            {
+                _approvalStatus = status;
+                _canInstall = canInstall;
+                Repaint();
+            }
         }
 
         private void RepaintIfOpen()
@@ -93,13 +151,13 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.HelpBox(_report, MessageType.Info);
             }
-            bool hasRequired = DrawRequired(isPass);
-            bool isInputPass = DrawInput();
-            DrawTool(isPass, hasRequired, isInputPass);
+            DrawRequired(isPass);
+            DrawInput();
+            DrawTool();
             EditorGUILayout.EndScrollView();
         }
 
-        private bool DrawRequired(bool isPass)
+        private void DrawRequired(bool isPass)
         {
             EditorGUILayout.LabelField("2. Required Packages", EditorStyles.boldLabel);
             ShowError(PackageInventory.ErrorMessage);
@@ -107,7 +165,7 @@ namespace CWJ.UnityDevToolSetup
             {
                 ShowError(PackageQueue.LastError);
             }
-            bool hasRequired = PackageInventory.IsReady && _error == null;
+
             foreach (var package in _catalog?.required ?? Array.Empty<SetupCatalog.Package>())
             {
                 if (package == null)
@@ -118,7 +176,7 @@ namespace CWJ.UnityDevToolSetup
                 EditorGUILayout.LabelField(package.displayName + " / " + status, EditorStyles.wordWrappedLabel);
                 if (!isSatisfied)
                 {
-                    hasRequired = false;
+
                     using (new EditorGUI.DisabledScope(!isPass || (PackageQueue.IsBusy || ProjectPreparation.IsRunning) || !PackageInventory.IsReady || _error != null))
                     {
                         if (GUILayout.Button("Install"))
@@ -128,10 +186,10 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            return hasRequired;
+
         }
 
-        private bool DrawInput()
+        private void DrawInput()
         {
             EditorGUILayout.LabelField("3. Input Define", EditorStyles.boldLabel);
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
@@ -151,7 +209,7 @@ namespace CWJ.UnityDevToolSetup
             }
             if (_inputRows.Any(row => row.BlockReason != null))
             {
-                return false;
+                return;
             }
             if (_inputRows.Any(row => row.IsNeeded))
             {
@@ -160,13 +218,41 @@ namespace CWJ.UnityDevToolSetup
                     InputDefinePlan.Apply(out _report);
                     Recheck();
                 }
-                return false;
+                return;
             }
             EditorGUILayout.LabelField("Pass");
-            return true;
+
         }
 
-        private void DrawTool(bool isPass, bool hasRequired, bool isInputPass)
+        private string GetToolInstallBlocker()
+        {
+            if (_error != null)
+            {
+                return _error;
+            }
+            if (PackageInventory.Find(_catalog.toolId) != null)
+            {
+                return "UnityDevTool is installed.";
+            }
+            if (!ApiLevelPlan.IsPass(_rows))
+            {
+                return "Complete the API level settings.";
+            }
+            if (PackageQueue.IsBusy || ProjectPreparation.IsRunning || !PackageInventory.IsReady)
+            {
+                return PackageInventory.ErrorMessage ?? "Checking packages...";
+            }
+            if (_catalog.required.Any(package => !PackageInventory.IsSatisfied(package, out _)) ||
+                _inputRows.Any(row => row.BlockReason != null || row.IsNeeded))
+            {
+                return "Complete required packages and input settings.";
+            }
+            return EditorApplication.isCompiling || EditorUtility.scriptCompilationFailed
+                ? "Waiting for successful compilation."
+                : null;
+        }
+
+        private void DrawTool()
         {
             EditorGUILayout.LabelField("4. UnityDevTool", EditorStyles.boldLabel);
             if (PackageQueue.TargetId == _catalog?.toolId)
@@ -177,38 +263,44 @@ namespace CWJ.UnityDevToolSetup
             if (tool != null)
             {
                 EditorGUILayout.LabelField($"Installed {tool.version} ({tool.source})");
+                EditorGUILayout.LabelField("Project approval is shown in CWJ/Project Approval.", EditorStyles.wordWrappedLabel);
                 return;
             }
-            string reason = _error;
-            if (reason == null)
+
+            string reason = GetToolInstallBlocker();
+            if (Approval.IsConfigured)
             {
-                if (!isPass)
-                {
-                    reason = "Complete the API level settings.";
-                }
-                else if ((PackageQueue.IsBusy || ProjectPreparation.IsRunning) || !PackageInventory.IsReady)
-                {
-                    reason = PackageInventory.ErrorMessage ?? "Checking packages...";
-                }
-                else if (!hasRequired || !isInputPass)
-                {
-                    reason = "Complete required packages and input settings.";
-                }
-                else if (EditorApplication.isCompiling || EditorUtility.scriptCompilationFailed)
-                {
-                    reason = "Waiting for successful compilation.";
-                }
+                EditorGUILayout.LabelField(GuidDisclosure, EditorStyles.wordWrappedLabel);
             }
-            using (new EditorGUI.DisabledScope(reason != null))
+            if (!Approval.IsConfigured || reason == null)
+            {
+                EditorGUILayout.HelpBox(Approval.Status, MessageType.Info);
+            }
+            if (reason == null && Approval.IsConfigured && !Approval.IsChecking && !Approval.CanInstall &&
+                GUILayout.Button("Check project approval again"))
+            {
+                _retryApproval = true;
+            }
+            using (new EditorGUI.DisabledScope(reason != null || !Approval.CanInstall))
             {
                 if (GUILayout.Button("Install UnityDevTool"))
                 {
-                    PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
+                    InstallUnityDevTool();
                 }
             }
             if (reason != null)
             {
                 EditorGUILayout.HelpBox(reason, MessageType.Info);
+            }
+        }
+
+        private void InstallUnityDevTool()
+        {
+            Recheck();
+            if (GetToolInstallBlocker() == null && Approval.CanInstall)
+            {
+                Approval.MarkInstalling();
+                PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
             }
         }
 

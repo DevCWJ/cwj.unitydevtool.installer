@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.Requests;
+using CWJ.InstallerApproval;
 
 namespace CWJ.UnityDevToolSetup
 {
@@ -31,6 +32,7 @@ namespace CWJ.UnityDevToolSetup
                 if (PackageInventory.IsReady && PackageInventory.Find(id) == null)
                 {
                     LastError = "Install was interrupted. Press Install again.";
+                    Approval.ClearInstalling();
                 }
                 SessionState.EraseString(PendingKey);
                 IsBusy = false;
@@ -72,6 +74,10 @@ namespace CWJ.UnityDevToolSetup
             EditorApplication.update -= Poll;
             _request = null;
             LastError = error == null ? null : Redact(error);
+            if (error != null)
+            {
+                Approval.ClearInstalling();
+            }
             SessionState.EraseString(PendingKey);
             PackageInventory.Refresh(() =>
             {
