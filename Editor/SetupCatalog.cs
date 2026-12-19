@@ -65,7 +65,7 @@ namespace CWJ.UnityDevToolSetup
                 }
                 reason = "Invalid package source or specification: " + package.id;
                 if (package.source == "git" ? !IsGitSpec(package.spec) :
-                    package.source != "registry" || package.spec != package.id)
+                    package.source != "registry" || (package.spec != package.id && package.spec != package.id + "@" + package.minVersion))
                 {
                     return false;
                 }

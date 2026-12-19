@@ -71,7 +71,7 @@ namespace CWJ.UnityDevToolSetup
             if (!isPass)
             {
                 EditorGUILayout.LabelField("Changing the default affects targets without an explicit value.", EditorStyles.wordWrappedLabel);
-                using (new EditorGUI.DisabledScope(_rows.Any(row => row.IsBlocked)))
+                using (new EditorGUI.DisabledScope(ProjectPreparation.IsRunning || _rows.Any(row => row.IsBlocked)))
                 {
                     if (GUILayout.Button("Set .NET Framework"))
                     {
@@ -83,7 +83,7 @@ namespace CWJ.UnityDevToolSetup
             if (GUILayout.Button("Recheck"))
             {
                 _report = null;
-                if (!PackageQueue.IsBusy)
+                if (!(PackageQueue.IsBusy || ProjectPreparation.IsRunning))
                 {
                     PackageInventory.Refresh(RepaintIfOpen);
                 }
@@ -119,7 +119,7 @@ namespace CWJ.UnityDevToolSetup
                 if (!isSatisfied)
                 {
                     hasRequired = false;
-                    using (new EditorGUI.DisabledScope(!isPass || PackageQueue.IsBusy || !PackageInventory.IsReady || _error != null))
+                    using (new EditorGUI.DisabledScope(!isPass || (PackageQueue.IsBusy || ProjectPreparation.IsRunning) || !PackageInventory.IsReady || _error != null))
                     {
                         if (GUILayout.Button("Install"))
                         {
@@ -155,7 +155,7 @@ namespace CWJ.UnityDevToolSetup
             }
             if (_inputRows.Any(row => row.IsNeeded))
             {
-                if (GUILayout.Button("Add " + InputDefinePlan.Symbol))
+                if (!ProjectPreparation.IsRunning && GUILayout.Button("Add " + InputDefinePlan.Symbol))
                 {
                     InputDefinePlan.Apply(out _report);
                     Recheck();
@@ -186,7 +186,7 @@ namespace CWJ.UnityDevToolSetup
                 {
                     reason = "Complete the API level settings.";
                 }
-                else if (PackageQueue.IsBusy || !PackageInventory.IsReady)
+                else if ((PackageQueue.IsBusy || ProjectPreparation.IsRunning) || !PackageInventory.IsReady)
                 {
                     reason = PackageInventory.ErrorMessage ?? "Checking packages...";
                 }

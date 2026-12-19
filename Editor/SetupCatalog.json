@@ -5,7 +5,7 @@
   "channels": [
     {
       "name": "test",
-      "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git#229f229672276c268dfa84b5aaf367d5533125e4"
+      "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git#1d602e6f563eb5d7962d18285a4bb1db1d5bcef9"
     },
     {
       "name": "company",
@@ -24,15 +24,15 @@
       "id": "com.unity.nuget.newtonsoft-json",
       "displayName": "Newtonsoft Json",
       "source": "registry",
-      "spec": "com.unity.nuget.newtonsoft-json",
-      "minVersion": "3.2.1"
+      "spec": "com.unity.nuget.newtonsoft-json@3.2.2",
+      "minVersion": "3.2.2"
     },
     {
       "id": "com.unity.nuget.mono-cecil",
       "displayName": "Mono Cecil",
       "source": "registry",
-      "spec": "com.unity.nuget.mono-cecil",
-      "minVersion": "1.10.1"
+      "spec": "com.unity.nuget.mono-cecil@1.11.6",
+      "minVersion": "1.11.6"
     },
     {
       "id": "com.annulusgames.lit-motion",
@@ -40,6 +40,20 @@
       "source": "git",
       "spec": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
       "minVersion": "2.0.0"
+    },
+    {
+      "id": "com.unity.ugui",
+      "displayName": "Unity UI",
+      "source": "registry",
+      "spec": "com.unity.ugui@2.0.0",
+      "minVersion": "2.0.0"
+    },
+    {
+      "id": "com.unity.inputsystem",
+      "displayName": "Input System",
+      "source": "registry",
+      "spec": "com.unity.inputsystem@1.14.2",
+      "minVersion": "1.14.2"
     }
   ],
   "extraTargets": []
