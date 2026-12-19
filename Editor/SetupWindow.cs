@@ -15,7 +15,7 @@ namespace CWJ.UnityDevToolSetup
         private int _handler;
         private Vector2 _scroll;
 
-        [MenuItem("Tools/CWJ/UnityDevTool Installer")]
+        [MenuItem("CWJ/Package/UnityDevTool Installer", priority = 51)]
         internal static void Open() => GetWindow<SetupWindow>("UnityDevTool Installer");
 
         private void OnEnable()

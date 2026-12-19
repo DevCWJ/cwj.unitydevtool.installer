@@ -12,7 +12,7 @@ namespace CWJ.UnityDevToolSetup
     [InitializeOnLoad]
     internal static class ProjectPreparation
     {
-        private const string MenuPath = "Tools/CWJ/Prepare UnityDevTool Dependencies";
+        private const string MenuPath = "CWJ/Package/Prepare UnityDevTool Dependencies";
         private const string StateKey = "CWJ.UnityDevToolSetup.Preparation";
         private const string ApiKey = StateKey + ".SetApi";
         private const string RestartKey = StateKey + ".Restart";
@@ -33,7 +33,7 @@ namespace CWJ.UnityDevToolSetup
             EditorApplication.delayCall += Initialize;
         }
 
-        [MenuItem(MenuPath)]
+        [MenuItem(MenuPath, priority = 52)]
         internal static void PrepareDependencies()
         {
             if (CanPrepareDependencies())
@@ -58,7 +58,7 @@ namespace CWJ.UnityDevToolSetup
                     return;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(Marker));
-                File.WriteAllText(Marker, "Automatic preparation attempted. Use the Tools/CWJ menu to retry.");
+                File.WriteAllText(Marker, "Automatic preparation attempted. Use the CWJ/Package menu to retry.");
                 Start(true);
             }
             catch (Exception error)
