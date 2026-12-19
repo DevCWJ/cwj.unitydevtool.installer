@@ -16,12 +16,12 @@ namespace CWJ.UnityDevToolSetup
         private int _handler;
         private Vector2 _scroll;
         private const string GuidDisclosure =
-            "An online approval check sends this Unity project's product GUID to the approval service.";
+            "An online approval check sends this Unity project's product GUID and activation code to the approval service.";
 
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
         private bool _hasCheckedGuid;
-        private bool _retryApproval;
+        [System.NonSerialized] private string _activationCode = "";
         private string _approvalStatus;
         private bool _canInstall;
 
@@ -55,21 +55,11 @@ namespace CWJ.UnityDevToolSetup
             }
 
             var guid = PlayerSettings.productGUID;
-            if (_retryApproval)
-            {
-                _retryApproval = false;
-                _checkedGuid = guid;
-                _hasCheckedGuid = true;
-                Approval.Retry();
-            }
-            else if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
+            if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
             {
                 _checkedGuid = guid;
                 _hasCheckedGuid = true;
-                if (Approval.IsConfigured && !Approval.CanInstall && !Approval.IsChecking)
-                {
-                    UnityEngine.Debug.Log(GuidDisclosure);
-                }
+                _activationCode = "";
                 Approval.Check();
             }
 
@@ -276,10 +266,26 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.HelpBox(Approval.Status, MessageType.Info);
             }
-            if (reason == null && Approval.IsConfigured && !Approval.IsChecking && !Approval.CanInstall &&
-                GUILayout.Button("Check project approval again"))
+            if (reason == null && Approval.IsConfigured && !Approval.IsChecking && !Approval.CanInstall)
             {
-                _retryApproval = true;
+                var guid = PlayerSettings.productGUID;
+                if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
+                {
+                    _checkedGuid = guid;
+                    _hasCheckedGuid = true;
+                    _activationCode = "";
+                    Approval.Check();
+                }
+
+                _activationCode = EditorGUILayout.PasswordField("Activation code", _activationCode);
+                using (new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode)))
+                {
+                    if (GUILayout.Button("Confirm project approval"))
+                    {
+                        Approval.RequestApproval(_activationCode);
+                        _activationCode = "";
+                    }
+                }
             }
             using (new EditorGUI.DisabledScope(reason != null || !Approval.CanInstall))
             {
