@@ -170,7 +170,7 @@ namespace CWJ.UnityDevToolSetup
                 foreach (var item in catalog.required)
                 {
                     if (!PackageInventory.IsSatisfied(item, out string status))
-                        Debug.LogWarning("[UnityDevTool Setup] Preserving " + item.displayName + ": " + status);
+                        Debug.LogWarning("[UnityDevTool Installer] Preserving " + item.displayName + ": " + status);
                 }
 
                 if (SessionState.GetBool(ApiKey, false))
@@ -260,12 +260,12 @@ namespace CWJ.UnityDevToolSetup
             if (SessionState.GetBool(RestartKey, false))
             {
                 SessionState.EraseBool(RestartKey);
-                Debug.Log("[UnityDevTool Setup] Restart Unity to activate Both input backends.");
+                Debug.Log("[UnityDevTool Installer] Restart Unity to activate Both input backends.");
             }
             if (error == null)
-                Debug.Log("[UnityDevTool Setup] Dependency preparation complete.");
+                Debug.Log("[UnityDevTool Installer] Dependency preparation complete.");
             else
-                Debug.LogError("[UnityDevTool Setup] " + PackageQueue.Redact(error));
+                Debug.LogError("[UnityDevTool Installer] " + PackageQueue.Redact(error));
         }
     }
 }
