@@ -5,7 +5,7 @@
   "channels": [
     {
       "name": "test",
-      "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git#4f45013fa9146f93ae26ab5e38cffcbe3a81f8ec"
+      "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git#8983288b331827d9510ce2d5f141b103cc1e02a4"
     },
     {
       "name": "company",
