@@ -1,17 +1,7 @@
 {
   "schemaVersion": 1,
-  "channel": "test",
   "toolId": "com.cwj.unitydevtool",
-  "channels": [
-    {
-      "name": "test",
-      "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git#b24ab0152ea9b1f6c2601d8992cb3af9e1c32e38"
-    },
-    {
-      "name": "company",
-      "toolSpec": "<COMPANY_GIT_URL>#<REF>"
-    }
-  ],
+  "toolSpec": "https://github.com/DevCWJ/cwj.unitydevtool.git",
   "required": [
     {
       "id": "com.cysharp.unitask",

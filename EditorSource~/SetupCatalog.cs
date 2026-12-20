@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using UnityEngine;
 using UnityEditor;
 
@@ -11,24 +10,15 @@ namespace CWJ.UnityDevToolSetup
     internal sealed class SetupCatalog
     {
         [Serializable]
-        internal sealed class Channel
-        {
-            public string name, toolSpec;
-        }
-
-        [Serializable]
         internal sealed class Package
         {
             public string id, displayName, source, spec, minVersion;
         }
 
         public int schemaVersion;
-        public string channel, toolId;
-        public Channel[] channels;
+        public string toolId, toolSpec;
         public Package[] required;
         public string[] extraTargets;
-
-        internal Channel Selected => channels?.FirstOrDefault(x => x != null && x.name == channel);
 
         internal static SetupCatalog Read()
         {
@@ -48,8 +38,8 @@ namespace CWJ.UnityDevToolSetup
             {
                 return false;
             }
-            reason = "Invalid channel or tool URL.";
-            if (string.IsNullOrWhiteSpace(channel) || !IsGitSpec(Selected?.toolSpec))
+            reason = "Invalid tool URL.";
+            if (!IsGitSpec(toolSpec, requireRef: false))
             {
                 return false;
             }
@@ -79,20 +69,20 @@ namespace CWJ.UnityDevToolSetup
 
         /// <summary>
         /// https, ssh://git@host/path, git@host:path 형태를 받음
-        /// ref가 없거나 URL에 비밀번호가 들어 있으면 거부함
+        /// 본체는 기본 브랜치를 허용하고 필수 Git 패키지는 ref를 요구함
         /// </summary>
-        private static bool IsGitSpec(string spec)
+        private static bool IsGitSpec(string spec, bool requireRef = true)
         {
             if (string.IsNullOrWhiteSpace(spec) || spec.Contains("<"))
             {
                 return false;
             }
-            int hash = spec.LastIndexOf('#');
-            if (hash <= 0 || hash == spec.Length - 1)
+            int hash = spec.IndexOf('#');
+            if ((requireRef && hash < 0) || hash == 0 || hash == spec.Length - 1 || hash != spec.LastIndexOf('#'))
             {
                 return false;
             }
-            string url = spec.Substring(0, hash);
+            string url = hash < 0 ? spec : spec.Substring(0, hash);
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Host.Length > 0)
             {
                 return !uri.UserInfo.Contains(":");

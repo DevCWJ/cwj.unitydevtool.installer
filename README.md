@@ -29,5 +29,5 @@ Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 
 - Root 후보가 둘이면 파일이나 하위 폴더가 있는 쪽을 우선합니다. `.meta`는 제외하며 조건이 같으면 `SideAssets`를 선택합니다.
 - 기존 설정은 원래 위치에서 재사용합니다. 새 설정은 선택한 Root 아래 `CWJ/UnityDevTool/_EditorCache`에 저장합니다.
 
-본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. Installer는 지정된 본체 커밋을 설치하므로 main 최신 버전과 다를 수 있습니다.
+본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
 Play 모드와 전환 중, 컴파일과 임포트 중에는 설정 변경과 설치가 제한됩니다.

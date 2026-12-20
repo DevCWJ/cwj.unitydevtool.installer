@@ -435,7 +435,7 @@ namespace CWJ.UnityDevToolSetup
                     return;
                 }
                 Approval.MarkInstalling();
-                PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
+                PackageQueue.Add(_catalog.toolId, _catalog.toolSpec, RepaintIfOpen);
             }
         }
     }
