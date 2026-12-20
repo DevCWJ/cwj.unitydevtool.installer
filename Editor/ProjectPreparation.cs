@@ -55,6 +55,7 @@ namespace CWJ.UnityDevToolSetup
                 if (File.Exists(Marker) || !IsBlankProject())
                     return;
 
+                ConfigureBlankProjectInput();
                 Directory.CreateDirectory(Path.GetDirectoryName(Marker));
                 File.WriteAllText(Marker, "Automatic preparation attempted. Use the CWJ/Package menu to retry.");
                 Start();
@@ -71,6 +72,22 @@ namespace CWJ.UnityDevToolSetup
             return Directory.EnumerateFiles(Application.dataPath, "*", SearchOption.AllDirectories)
                 .All(path => path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(Path.GetFullPath(path), Path.GetFullPath(sampleScene), StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void ConfigureBlankProjectInput()
+        {
+            if (InputDefinePlan.ReadHandler() != 0)
+                return;
+
+            var settings = ProfileAccess6000.ReadGlobal();
+            if (EditorUtility.IsDirty(settings))
+                throw new InvalidOperationException("PlayerSettings contains unsaved changes.");
+
+            using var serialized = new SerializedObject(settings);
+            serialized.FindProperty("activeInputHandler").intValue = 2;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssetIfDirty(settings);
+            Debug.Log("[UnityDevTool Installer] Active Input Handling을 Both로 변경했습니다. Unity를 다시 시작해 주세요.");
         }
 
         private static void Start()
@@ -167,6 +184,11 @@ namespace CWJ.UnityDevToolSetup
                         Debug.LogWarning("[UnityDevTool Installer] Preserving " + item.displayName + ": " + status);
                 }
 
+                if (!InputDefinePlan.Apply(out var report))
+                {
+                    Finish(report);
+                    return;
+                }
                 ImportTmpEssentials();
             }
             catch (Exception error)

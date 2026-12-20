@@ -59,6 +59,13 @@ namespace CWJ.UnityDevToolSetup
         {
             _rechecking = false;
             Recheck();
+            if (_error == null && PackageInventory.IsReady && !ProjectPreparation.IsRunning &&
+                _inputRows.Any(row => row.IsNeeded) && PackageInventory.Find("com.unity.inputsystem") != null)
+            {
+                if (!InputDefinePlan.Apply(out _report))
+                    return;
+                Recheck();
+            }
             if (_checkedGuid != PlayerSettings.productGUID || GetToolInstallBlocker() != null)
                 return;
 
@@ -162,7 +169,7 @@ namespace CWJ.UnityDevToolSetup
             if (!isPass)
             {
                 EditorGUILayout.LabelField(_rows.Count(row => row.IsMatch) + "/" + _rows.Count);
-                EditorGUILayout.LabelField("Changing the default affects targets without an explicit value.", EditorStyles.wordWrappedLabel);
+                EditorGUILayout.LabelField("기본값을 변경하면 별도 설정이 없는 플랫폼에도 적용됩니다.", EditorStyles.wordWrappedLabel);
                 using (new EditorGUI.DisabledScope(ProjectPreparation.IsRunning || _rows.Any(row => row.IsBlocked)))
                 {
                     if (GUILayout.Button("Set .NET Framework"))
