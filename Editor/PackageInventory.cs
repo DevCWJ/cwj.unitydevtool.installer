@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
@@ -14,6 +15,23 @@ namespace CWJ.UnityDevToolSetup
         private static Action _onDone;
         internal static string ErrorMessage { get; private set; }
         internal static bool IsReady => _packages != null;
+
+        internal static SetupCatalog ReadCatalog()
+        {
+            var catalog = SetupCatalog.Read();
+            var required = catalog.required?.ToList();
+            if (required != null)
+            {
+                AddRequiredPackages(required);
+                catalog.required = required.ToArray();
+            }
+            return catalog;
+        }
+
+        private static void AddRequiredPackages(List<SetupCatalog.Package> required)
+        {
+            //SetupCatalog.json 외에 프로젝트 조건에 따른 필수 패키지를 추가함
+        }
 
         internal static void CancelCallback(Action callback) => _onDone -= callback;
 
@@ -76,8 +94,12 @@ namespace CWJ.UnityDevToolSetup
             return Version.TryParse(prefix, out version);
         }
 
-        internal static bool IsSatisfied(SetupCatalog.Package item, out string status)
+        internal static bool IsSatisfied(SetupCatalog.Package item, out string status) =>
+            IsSatisfied(item, out status, out _);
+
+        internal static bool IsSatisfied(SetupCatalog.Package item, out string status, out bool hide)
         {
+            hide = false;
             var package = Find(item.id);
             if (package == null)
             {
@@ -89,7 +111,8 @@ namespace CWJ.UnityDevToolSetup
                 status = $"Installed {package.version} < {item.minVersion}";
                 return false;
             }
-            status = $"Installed {package.version} ({package.source})";
+            hide = package.source == PackageSource.BuiltIn;
+            status = hide ? null : $"Installed {package.version} ({package.source})";
             return true;
         }
     }

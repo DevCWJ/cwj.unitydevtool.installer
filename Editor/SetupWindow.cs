@@ -108,7 +108,7 @@ namespace CWJ.UnityDevToolSetup
             _catalog = null;
             try
             {
-                _catalog = SetupCatalog.Read();
+                _catalog = PackageInventory.ReadCatalog();
                 _catalog.Validate(out _error);
             }
             catch (Exception ex)
@@ -196,8 +196,10 @@ namespace CWJ.UnityDevToolSetup
                     allInstalled = false;
                     continue;
                 }
-                bool isSatisfied = PackageInventory.IsSatisfied(package, out var status);
+                bool isSatisfied = PackageInventory.IsSatisfied(package, out var status, out var hide);
                 allInstalled &= isSatisfied;
+                if (hide)
+                    continue;
                 EditorGUILayout.LabelField(package.displayName + " / " + status, EditorStyles.wordWrappedLabel);
                 if (!isSatisfied)
                 {
@@ -224,18 +226,19 @@ namespace CWJ.UnityDevToolSetup
             EditorGUILayout.LabelField("Active Input Handling: " + handler);
             if (_handler == 0 || _handler == 2)
             {
-                EditorGUILayout.LabelField("Project setting is kept as is.");
+                EditorGUILayout.LabelField("현재 프로젝트의 입력 설정을 유지합니다.");
             }
             foreach (var row in _inputRows)
             {
-                string status = row.HasSymbol ? "Present" : row.IsNeeded ? "Absent" : "Not required";
+                string status = row.HasSymbol ? "이미 추가됨" : row.IsNeeded ? "추가 필요" : "추가할 필요 없음";
                 if (row.BlockReason != null)
                 {
-                    status = "Blocked: " + row.BlockReason;
+                    status = "설정 불가: " + row.BlockReason;
                 }
-                EditorGUILayout.LabelField(row.OwnerName + " / " + row.TargetName + " / " + status, EditorStyles.wordWrappedLabel);
+                string owner = row.OwnerName == ApiLevelPlan.DefaultOwner ? "기본 프로젝트 설정" : row.OwnerName;
+                EditorGUILayout.LabelField(owner + " / " + row.TargetName + " / " + status, EditorStyles.wordWrappedLabel);
             }
-            if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button("Add " + InputDefinePlan.Symbol))
+            if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button(InputDefinePlan.Symbol + " 추가"))
             {
                 InputDefinePlan.Apply(out _report);
                 Recheck();
@@ -306,7 +309,7 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            else if (ready && reason == null && !canInstall && !Approval.IsChecking)
+            else if (ready && reason == null && !canInstall && !Approval.IsChecking && !string.IsNullOrEmpty(Approval.Status))
                 EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
 
             bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;

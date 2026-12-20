@@ -141,7 +141,7 @@ namespace CWJ.UnityDevToolSetup
                     return;
                 }
 
-                var catalog = SetupCatalog.Read();
+                var catalog = PackageInventory.ReadCatalog();
                 if (!catalog.Validate(out string reason))
                 {
                     Finish(reason);
