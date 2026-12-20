@@ -9,8 +9,8 @@ https://github.com/DevCWJ/cwj.unitydevtool.installer.git#main
 1. Package Manager에서 **UnityDevToolInstaller**를 선택하고 **Open UnityDevTool Installer**를 누릅니다. 메뉴에서도 **CWJ > Package > UnityDevTool Installer**로 열 수 있습니다. **Open GitHub**는 Installer 저장소를 엽니다.
 2. 기본 내장 모듈을 포함한 빈 프로젝트에서는 필수 패키지, .NET Framework, Both 입력 설정과 누락된 TextMesh Pro Essential Resources를 자동으로 준비합니다. 입력 설정이 변경되면 Unity를 재시작합니다.
 3. 기존 프로젝트에서는 **CWJ > Package > Prepare UnityDevTool Dependencies**로 누락된 의존성을 설치합니다. 기존 패키지 버전과 Player Settings는 유지됩니다. Installer 창에서 API 설정과 입력 관련 항목을 확인하고 **Recheck**를 누릅니다.
-4. 사전 검사를 통과하면 여섯 자리 코드를 입력하고 **Confirm project approval**을 누릅니다. 승인 서비스에 프로젝트 GUID와 입력 코드가 전송됩니다. 승인 후 **Install UnityDevTool**을 누릅니다. 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다.
-
-**Installer target**은 설정된 설치 대상입니다. **Installed commit**은 설치된 Git 패키지에서 확인할 수 있는 커밋입니다. Installer가 지정한 커밋과 본체 main의 최신 커밋은 다를 수 있습니다. 두 값은 설치 대상을 확인하기 위한 정보이며 자동으로 업데이트하지 않습니다.
+4. 사전 검사를 통과하면 프로젝트 GUID를 승인 서버에 보내 설치 가능 여부를 확인합니다. 확인 중에는 **Install UnityDevTool**이 비활성화됩니다.
+5. 자동 승인 모드에서는 서명 검증 후 바로 설치할 수 있습니다. 코드 입력 모드에서는 여섯 자리 코드를 입력하고 **Confirm project approval**을 누릅니다. 이때 입력 코드도 서버에 전송됩니다. 연결 오류가 발생하면 **승인 다시 확인**을 누릅니다.
+6. **Install UnityDevTool**을 누릅니다. 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. Installer에 지정된 설치 대상은 본체 main의 최신 커밋과 다를 수 있습니다.
 
 Play 모드와 전환 중, 컴파일과 임포트 중에는 Installer 창의 설정 변경과 설치가 제한됩니다. 설치 후 프로젝트 승인 상태는 **CWJ > Project Approval**에서 확인합니다.

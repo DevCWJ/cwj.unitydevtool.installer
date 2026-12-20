@@ -20,7 +20,7 @@ namespace CWJ.UnityDevToolSetup
 
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
-        private bool _hasCheckedGuid;
+        [NonSerialized] private bool _hasCheckedGuid;
         [System.NonSerialized] private string _activationCode = "";
         private string _approvalStatus;
         private bool _canInstall;
@@ -30,6 +30,7 @@ namespace CWJ.UnityDevToolSetup
 
         private void OnEnable()
         {
+            _hasCheckedGuid = false;
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
@@ -55,12 +56,12 @@ namespace CWJ.UnityDevToolSetup
             }
 
             var guid = PlayerSettings.productGUID;
-            if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
+            if (!_hasCheckedGuid || _checkedGuid != guid || (_canInstall && !Approval.CanInstall))
             {
                 _checkedGuid = guid;
                 _hasCheckedGuid = true;
                 _activationCode = "";
-                Approval.Check();
+                Approval.RequestInstallerApproval();
             }
 
             var status = Approval.Status;
@@ -113,7 +114,24 @@ namespace CWJ.UnityDevToolSetup
                 return;
             }
             var isPass = ApiLevelPlan.IsPass(_rows);
-            EditorGUILayout.LabelField(isPass ? "1. API Compatibility Level PASS" : "1. API Compatibility Level", EditorStyles.boldLabel);
+            DrawHeader("1. API Compatibility Level", isPass);
+            using (new EditorGUI.IndentLevelScope()) DrawApi(isPass);
+            GUILayout.Space(10);
+            DrawRequired(isPass);
+            GUILayout.Space(10);
+            DrawInput();
+            GUILayout.Space(10);
+            DrawTool();
+            EditorGUILayout.EndScrollView();
+        }
+
+        private static void DrawHeader(string title, bool passed)
+        {
+            EditorGUILayout.LabelField(passed ? title + "  PASS" : title, EditorStyles.boldLabel);
+        }
+
+        private void DrawApi(bool isPass)
+        {
             foreach (var row in _rows)
             {
                 var status = row.IsBlocked ? "Blocked: " + row.BlockReason : row.IsMatch ? "Pass" : "Mismatch";
@@ -137,6 +155,7 @@ namespace CWJ.UnityDevToolSetup
             if (GUILayout.Button("Recheck"))
             {
                 _report = null;
+                _hasCheckedGuid = false;
                 if (!(PackageQueue.IsBusy || ProjectPreparation.IsRunning))
                 {
                     PackageInventory.Refresh(RepaintIfOpen);
@@ -147,15 +166,12 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.HelpBox(_report, MessageType.Info);
             }
-            DrawRequired(isPass);
-            DrawInput();
-            DrawTool();
-            EditorGUILayout.EndScrollView();
         }
 
         private void DrawRequired(bool isPass)
         {
             var titleRect = EditorGUILayout.GetControlRect();
+            using var indent = new EditorGUI.IndentLevelScope();
             bool allInstalled = PackageInventory.IsReady && _error == null && _catalog?.required?.Length > 0;
             ShowError(PackageInventory.ErrorMessage);
             if (PackageQueue.TargetId != _catalog?.toolId)
@@ -185,14 +201,15 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            EditorGUI.LabelField(titleRect, allInstalled ? "2. Required Packages PASS" : "2. Required Packages", EditorStyles.boldLabel);
+            GUI.Label(titleRect, allInstalled ? "2. Required Packages  PASS" : "2. Required Packages", EditorStyles.boldLabel);
         }
 
         private void DrawInput()
         {
             bool blocked = _inputRows.Any(row => row.BlockReason != null);
             bool needsDefine = _inputRows.Any(row => row.IsNeeded);
-            EditorGUILayout.LabelField(!blocked && !needsDefine ? "3. Input Define PASS" : "3. Input Define", EditorStyles.boldLabel);
+            DrawHeader("3. Input Define", !blocked && !needsDefine);
+            using var indent = new EditorGUI.IndentLevelScope();
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
             EditorGUILayout.LabelField("Active Input Handling: " + handler);
             if (_handler == 0 || _handler == 2)
@@ -201,7 +218,7 @@ namespace CWJ.UnityDevToolSetup
             }
             foreach (var row in _inputRows)
             {
-                string status = row.HasSymbol ? "Present" : "Absent";
+                string status = row.HasSymbol ? "Present" : row.IsNeeded ? "Absent" : "Not required";
                 if (row.BlockReason != null)
                 {
                     status = "Blocked: " + row.BlockReason;
@@ -250,16 +267,10 @@ namespace CWJ.UnityDevToolSetup
         private void DrawTool()
         {
             var tool = PackageInventory.Find(_catalog?.toolId);
-            EditorGUILayout.LabelField(tool != null ? "4. UnityDevTool PASS" : "4. UnityDevTool", EditorStyles.boldLabel);
+            DrawHeader("4. UnityDevTool", tool != null);
             if (PackageQueue.TargetId == _catalog?.toolId)
             {
                 ShowError(PackageQueue.LastError);
-            }
-            var spec = _catalog?.Selected?.toolSpec;
-            int separator = spec?.LastIndexOf('#') ?? -1;
-            if (separator >= 0 && separator + 1 < spec.Length)
-            {
-                EditorGUILayout.LabelField("Installer target", spec.Substring(separator + 1), EditorStyles.wordWrappedLabel);
             }
             if (tool != null)
             {
@@ -271,25 +282,14 @@ namespace CWJ.UnityDevToolSetup
             }
 
             string reason = GetToolInstallBlocker();
-            if (Approval.IsConfigured)
+            bool ready = _hasCheckedGuid && _checkedGuid == PlayerSettings.productGUID && Approval.IsConfigured;
+            bool canInstall = ready && Approval.CanInstall;
+            if (reason == null && ready && !canInstall && Approval.RequiresCode)
             {
+                var spec = _catalog.Selected.toolSpec;
+                EditorGUILayout.LabelField("Installer target", spec.Substring(spec.LastIndexOf('#') + 1), EditorStyles.wordWrappedLabel);
                 EditorGUILayout.LabelField(GuidDisclosure, EditorStyles.wordWrappedLabel);
-            }
-            if (!Approval.IsConfigured || reason == null)
-            {
                 EditorGUILayout.HelpBox(Approval.Status, MessageType.Info);
-            }
-            if (reason == null && Approval.IsConfigured && !Approval.IsChecking && !Approval.CanInstall)
-            {
-                var guid = PlayerSettings.productGUID;
-                if (!_hasCheckedGuid || !_checkedGuid.Equals(guid))
-                {
-                    _checkedGuid = guid;
-                    _hasCheckedGuid = true;
-                    _activationCode = "";
-                    Approval.Check();
-                }
-
                 _activationCode = EditorGUILayout.PasswordField("Activation code", _activationCode);
                 using (new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode)))
                 {
@@ -300,7 +300,17 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            using (new EditorGUI.DisabledScope(reason != null || !Approval.CanInstall))
+            else if (reason == null && !canInstall)
+            {
+                if (!Approval.IsConfigured || (ready && !Approval.IsChecking))
+                {
+                    EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
+                    if (GUILayout.Button("승인 다시 확인")) _hasCheckedGuid = false;
+                }
+                else
+                    EditorGUILayout.LabelField("프로젝트 승인 확인 중…");
+            }
+            using (new EditorGUI.DisabledScope(reason != null || !canInstall))
             {
                 if (GUILayout.Button("Install UnityDevTool"))
                 {
@@ -316,7 +326,7 @@ namespace CWJ.UnityDevToolSetup
         private void InstallUnityDevTool()
         {
             Recheck();
-            if (GetToolInstallBlocker() == null && Approval.CanInstall)
+            if (GetToolInstallBlocker() == null && Approval.IsConfigured && Approval.CanInstall)
             {
                 Approval.MarkInstalling();
                 PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
