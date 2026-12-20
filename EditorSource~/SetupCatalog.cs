@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
-using UnityEditor.PackageManager;
+using UnityEditor;
 
 namespace CWJ.UnityDevToolSetup
 {
@@ -32,10 +32,13 @@ namespace CWJ.UnityDevToolSetup
 
         internal static SetupCatalog Read()
         {
-            var package = PackageInfo.FindForAssembly(typeof(SetupCatalog).Assembly);
-            var path = Path.Combine(package.resolvedPath, "Editor", "SetupCatalog.json");
-            return JsonUtility.FromJson<SetupCatalog>(File.ReadAllText(path))
-                ?? throw new InvalidDataException("Empty catalog.");
+            const string guid = "1d3d675b33604e64bd24d87681ea6cce";
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var asset = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<TextAsset>(path);
+            if (!asset)
+                throw new FileNotFoundException("SetupCatalog.json을 찾을 수 없습니다. Import 완료 후 Recheck를 눌러 주세요.");
+            return JsonUtility.FromJson<SetupCatalog>(asset.text)
+                ?? throw new InvalidDataException("SetupCatalog.json이 비어 있습니다.");
         }
 
         internal bool Validate(out string reason)

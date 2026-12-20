@@ -16,6 +16,9 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
+        private GUIStyle _statusStyle;
+        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 조건과 온라인 승인 상태를 다시 확인합니다.");
+        private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "설치 조건을 확인한 후 UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
         [NonSerialized] private bool _rechecking;
@@ -123,7 +126,8 @@ namespace CWJ.UnityDevToolSetup
             }
             catch (Exception ex)
             {
-                _error = ex.Message;
+                _error = "Installer 설정을 읽지 못했습니다. " + ex.Message;
+                Debug.LogException(ex);
             }
             _rows = ApiLevelPlan.Read();
             _inputRows = InputDefinePlan.Read(out _handler);
@@ -139,7 +143,7 @@ namespace CWJ.UnityDevToolSetup
             }
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
             {
-                EditorGUILayout.HelpBox("Exit Play Mode and wait for compilation and import to finish.", MessageType.Info);
+                EditorGUILayout.HelpBox("플레이 모드를 종료하고 Compile 및 Import가 완료될 때까지 기다리세요.", MessageType.Info);
                 EditorGUILayout.EndScrollView();
                 return;
             }
@@ -260,29 +264,29 @@ namespace CWJ.UnityDevToolSetup
             }
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isUpdating)
             {
-                return "Wait for Edit Mode and project import to finish.";
+                return "편집 모드 및 프로젝트 로딩 완료 대기중....";
             }
             if (PackageInventory.Find(_catalog.toolId) != null)
             {
-                return "UnityDevTool is installed.";
+                return "UnityDevTool 설치 완료.";
             }
             if (!HasRoot)
-                return "Assets 아래의 SideAssets 또는 SideAsset 폴더를 선택해 주세요.";
+                return "Assets 아래의 SideAssets 또는 SideAsset 폴더를 선택하십시오.";
             if (!ApiLevelPlan.IsPass(_rows))
             {
-                return "Complete the API level settings.";
+                return "API 레벨 설정을 완료하십시오.";
             }
             if (PackageQueue.IsBusy || ProjectPreparation.IsRunning || !PackageInventory.IsReady)
             {
-                return PackageInventory.ErrorMessage ?? "Checking packages...";
+                return PackageInventory.ErrorMessage ?? "패키지 확인중...";
             }
             if (_catalog.required.Any(package => !PackageInventory.IsSatisfied(package, out _)) ||
                 _inputRows.Any(row => row.BlockReason != null || row.IsNeeded))
             {
-                return "Complete required packages and input settings.";
+                return "필수 패키지 세팅을 완료하십시오.";
             }
             return EditorApplication.isCompiling || EditorUtility.scriptCompilationFailed
-                ? "Waiting for successful compilation."
+                ? "Compile 로딩 대기중..."
                 : null;
         }
 
@@ -369,13 +373,48 @@ namespace CWJ.UnityDevToolSetup
         {
             var id = _catalog?.toolId;
             bool ready = _hasCheckedGuid && _checkedGuid == PlayerSettings.productGUID && Approval.IsConfigured;
-            var result = _panel.DrawTool(PackageInventory.Find(id),
-                PackageQueue.TargetId == id ? PackageQueue.LastError : null,
-                GetToolInstallBlocker(), ready, CanInstall,
-                _rechecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning, position.width);
+            var tool = PackageInventory.Find(id);
+            string reason = GetToolInstallBlocker();
+            bool canInstall = CanInstall;
+            _panel.DrawTool(tool, PackageQueue.TargetId == id ? PackageQueue.LastError : null,
+                reason, ready, canInstall);
+            if (tool == null)
+                DrawInstallActions(reason, canInstall, ready && Approval.RequiresCode);
+        }
 
-            if (result == ToolPanel.Command.Recheck) BeginRecheck();
-            else if (result == ToolPanel.Command.Install) InstallUnityDevTool();
+        private void DrawInstallActions(string reason, bool canInstall, bool requiresCode)
+        {
+            bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
+            string hint = canInstall ? InstallButton.text + " 눌러 설치" : busy ? "확인 중…" :
+                ready && requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : RecheckButton.text + " 버튼 클릭";
+            if (reason != null && !busy)
+                hint = reason + "\n" + RecheckButton.text + " 버튼 클릭";
+
+            EditorGUILayout.HelpBox(hint, MessageType.Info);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(busy))
+                    if (GUILayout.Button(RecheckButton, GUILayout.MinWidth(74))) BeginRecheck();
+
+                var button = GUI.skin.button;
+                _statusStyle ??= new GUIStyle(EditorStyles.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    font = button.font,
+                    fontSize = button.fontSize,
+                    fontStyle = button.fontStyle,
+                    normal = { textColor = button.normal.textColor },
+                    margin = button.margin,
+                    padding = button.padding,
+                    contentOffset = button.contentOffset
+                };
+                GUILayout.Label(canInstall ? ">  All PASS  >" : busy ? ">  확인 중  >" : ">  대기  >",
+                    _statusStyle, GUILayout.Width(Mathf.Clamp(position.width - 238f, 100f, 130f)),
+                    GUILayout.Height(button.CalcHeight(RecheckButton, 0f)));
+
+                using (new EditorGUI.DisabledScope(!canInstall))
+                    if (GUILayout.Button(InstallButton, GUILayout.MinWidth(144))) InstallUnityDevTool();
+            }
         }
 
         private void InstallUnityDevTool()
