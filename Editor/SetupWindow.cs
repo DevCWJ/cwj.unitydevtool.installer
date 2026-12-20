@@ -33,7 +33,7 @@ namespace CWJ.UnityDevToolSetup
         private void OnEnable()
         {
             _hasCheckedGuid = _rechecking = false;
-            if (!HasRoot) _root = FindRoot();
+            RefreshRoot();
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
@@ -111,7 +111,7 @@ namespace CWJ.UnityDevToolSetup
         }
         private void OnProjectChange()
         {
-            if (!HasRoot) _root = FindRoot();
+            RefreshRoot();
             Recheck();
         }
 
@@ -309,11 +309,37 @@ namespace CWJ.UnityDevToolSetup
 
         private const string RootSetting = "ProjectSettings/CWJ.UnityDevToolRoot.txt";
         [SerializeField] private DefaultAsset _root;
+        [SerializeField] private bool _manualRoot;
 
         private static bool IsRoot(string path) =>
             !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.Ordinal) &&
             (path.EndsWith("/SideAssets", StringComparison.Ordinal) || path.EndsWith("/SideAsset", StringComparison.Ordinal)) &&
             AssetDatabase.IsValidFolder(path);
+
+        private static string DefaultRootPath()
+        {
+            const string standard = "Assets/SideAssets";
+            const string legacy = "Assets/SideAsset";
+            if (!AssetDatabase.IsValidFolder(standard))
+                return AssetDatabase.IsValidFolder(legacy) ? legacy : null;
+            if (AssetDatabase.IsValidFolder(legacy) && !HasRootContent(standard) && HasRootContent(legacy))
+                return legacy;
+            return standard;
+        }
+
+        private static bool HasRootContent(string folder)
+        {
+            foreach (var entry in System.IO.Directory.EnumerateFileSystemEntries(folder))
+                if (!entry.EndsWith(".meta", System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private void RefreshRoot()
+        {
+            if (_manualRoot && HasRoot) return;
+            _manualRoot = false;
+            _root = FindRoot();
+        }
 
         private static DefaultAsset FindRoot()
         {
@@ -322,9 +348,8 @@ namespace CWJ.UnityDevToolSetup
                 var path = AssetDatabase.GUIDToAssetPath(System.IO.File.ReadAllText(RootSetting).Trim());
                 if (IsRoot(path)) return AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
             }
-            foreach (var path in new[] { "Assets/SideAssets", "Assets/SideAsset" })
-                if (IsRoot(path)) return AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
-            return null;
+            var root = DefaultRootPath();
+            return root == null ? null : AssetDatabase.LoadAssetAtPath<DefaultAsset>(root);
         }
 
         private bool HasRoot => _root && IsRoot(AssetDatabase.GetAssetPath(_root));
@@ -339,6 +364,7 @@ namespace CWJ.UnityDevToolSetup
             var folder = (DefaultAsset)EditorGUILayout.ObjectField("Root", _root, typeof(DefaultAsset), false);
             if (EditorGUI.EndChangeCheck())
             {
+                _manualRoot = true;
                 _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
                 _hasCheckedGuid = false;
             }
