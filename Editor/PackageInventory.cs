@@ -15,6 +15,8 @@ namespace CWJ.UnityDevToolSetup
         internal static string ErrorMessage { get; private set; }
         internal static bool IsReady => _packages != null;
 
+        internal static void CancelCallback(Action callback) => _onDone -= callback;
+
         internal static void Refresh(Action onDone)
         {
             _onDone += onDone;

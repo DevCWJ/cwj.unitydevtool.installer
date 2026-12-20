@@ -20,17 +20,18 @@ namespace CWJ.UnityDevToolSetup
 
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
+        [NonSerialized] private bool _rechecking;
         [NonSerialized] private bool _hasCheckedGuid;
         [System.NonSerialized] private string _activationCode = "";
         private string _approvalStatus;
-        private bool _canInstall;
+        private bool _lastApproved;
 
         [MenuItem("CWJ/Package/UnityDevTool Installer", priority = 51)]
         internal static void Open() => GetWindow<SetupWindow>("UnityDevTool Installer");
 
         private void OnEnable()
         {
-            _hasCheckedGuid = false;
+            _hasCheckedGuid = _rechecking = false;
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
@@ -39,37 +40,55 @@ namespace CWJ.UnityDevToolSetup
 
         private void OnDisable()
         {
+            PackageInventory.CancelCallback(FinishRecheck);
             EditorApplication.update -= UpdateApproval;
         }
 
+        private void BeginRecheck()
+        {
+            _report = null;
+            _activationCode = "";
+            _checkedGuid = PlayerSettings.productGUID;
+            _hasCheckedGuid = false;
+            _rechecking = true;
+            PackageInventory.Refresh(FinishRecheck);
+        }
+
+        private void FinishRecheck()
+        {
+            _rechecking = false;
+            Recheck();
+            if (_checkedGuid != PlayerSettings.productGUID || GetToolInstallBlocker() != null)
+                return;
+
+            _hasCheckedGuid = true;
+            Approval.RequestInstallerApproval();
+            UpdateApproval();
+        }
+
+        private bool CanInstall => _hasCheckedGuid && _checkedGuid == PlayerSettings.productGUID &&
+            Approval.IsConfigured && !Approval.IsChecking && Approval.CanInstall && GetToolInstallBlocker() == null;
+
         private void UpdateApproval()
         {
-            if (EditorApplication.timeSinceStartup < _nextApprovalUpdate)
-            {
+            if (!_hasCheckedGuid || EditorApplication.timeSinceStartup < _nextApprovalUpdate)
                 return;
-            }
 
             _nextApprovalUpdate = EditorApplication.timeSinceStartup + 0.25;
-            if (GetToolInstallBlocker() != null)
+            if (_checkedGuid != PlayerSettings.productGUID)
             {
-                return;
-            }
-
-            var guid = PlayerSettings.productGUID;
-            if (!_hasCheckedGuid || _checkedGuid != guid || (_canInstall && !Approval.CanInstall))
-            {
-                _checkedGuid = guid;
-                _hasCheckedGuid = true;
+                _hasCheckedGuid = false;
                 _activationCode = "";
-                Approval.RequestInstallerApproval();
+                Repaint();
+                return;
             }
 
             var status = Approval.Status;
             var canInstall = Approval.CanInstall;
-            if (!string.Equals(_approvalStatus, status, StringComparison.Ordinal) || _canInstall != canInstall)
+            if (!string.Equals(_approvalStatus, status, StringComparison.Ordinal) || _lastApproved != canInstall)
             {
                 _approvalStatus = status;
-                _canInstall = canInstall;
+                _lastApproved = canInstall;
                 Repaint();
             }
         }
@@ -151,16 +170,6 @@ namespace CWJ.UnityDevToolSetup
                         Recheck();
                     }
                 }
-            }
-            if (GUILayout.Button("Recheck"))
-            {
-                _report = null;
-                _hasCheckedGuid = false;
-                if (!(PackageQueue.IsBusy || ProjectPreparation.IsRunning))
-                {
-                    PackageInventory.Refresh(RepaintIfOpen);
-                }
-                Recheck();
             }
             if (!string.IsNullOrEmpty(_report))
             {
@@ -283,7 +292,7 @@ namespace CWJ.UnityDevToolSetup
 
             string reason = GetToolInstallBlocker();
             bool ready = _hasCheckedGuid && _checkedGuid == PlayerSettings.productGUID && Approval.IsConfigured;
-            bool canInstall = ready && Approval.CanInstall;
+            bool canInstall = CanInstall;
             if (reason == null && ready && !canInstall && Approval.RequiresCode)
             {
                 var spec = _catalog.Selected.toolSpec;
@@ -300,33 +309,33 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            else if (reason == null && !canInstall)
+            else if (ready && reason == null && !canInstall && !Approval.IsChecking)
+                EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
+
+            bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
+            string hint = canInstall ? "Install UnityDevTool 눌러 설치" : busy ? "확인 중…" :
+                ready && Approval.RequiresCode ? "활성화 코드를 입력하고 승인을 확인하세요." : "Recheck 버튼 클릭";
+            if (reason != null && !busy)
+                hint = reason + "\nRecheck 버튼 클릭";
+
+            EditorGUILayout.HelpBox(hint, MessageType.Info);
+            using (new EditorGUILayout.HorizontalScope())
             {
-                if (!Approval.IsConfigured || (ready && !Approval.IsChecking))
-                {
-                    EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
-                    if (GUILayout.Button("승인 다시 확인")) _hasCheckedGuid = false;
-                }
-                else
-                    EditorGUILayout.LabelField("프로젝트 승인 확인 중…");
-            }
-            using (new EditorGUI.DisabledScope(reason != null || !canInstall))
-            {
-                if (GUILayout.Button("Install UnityDevTool"))
-                {
-                    InstallUnityDevTool();
-                }
-            }
-            if (reason != null)
-            {
-                EditorGUILayout.HelpBox(reason, MessageType.Info);
+                using (new EditorGUI.DisabledScope(busy))
+                    if (GUILayout.Button("Recheck", GUILayout.MinWidth(74))) BeginRecheck();
+
+                GUILayout.Label(canInstall ? ">  All PASS  >" : busy ? ">  확인 중  >" : ">  대기  >",
+                    EditorStyles.centeredGreyMiniLabel, GUILayout.Width(94));
+
+                using (new EditorGUI.DisabledScope(!canInstall))
+                    if (GUILayout.Button("Install UnityDevTool", GUILayout.MinWidth(144))) InstallUnityDevTool();
             }
         }
 
         private void InstallUnityDevTool()
         {
             Recheck();
-            if (GetToolInstallBlocker() == null && Approval.IsConfigured && Approval.CanInstall)
+            if (CanInstall)
             {
                 Approval.MarkInstalling();
                 PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
