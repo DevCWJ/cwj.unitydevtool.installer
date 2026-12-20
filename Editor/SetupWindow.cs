@@ -33,6 +33,7 @@ namespace CWJ.UnityDevToolSetup
         private void OnEnable()
         {
             _hasCheckedGuid = _rechecking = false;
+            if (!HasRoot) _root = FindRoot();
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
@@ -108,10 +109,15 @@ namespace CWJ.UnityDevToolSetup
                 Repaint();
             }
         }
-        private void OnProjectChange() => Recheck();
+        private void OnProjectChange()
+        {
+            if (!HasRoot) _root = FindRoot();
+            Recheck();
+        }
 
         private void Recheck()
         {
+            _existingCache = FindExistingCache();
             _catalog = null;
             try
             {
@@ -147,6 +153,8 @@ namespace CWJ.UnityDevToolSetup
             DrawRequired(isPass);
             GUILayout.Space(10);
             DrawInput();
+            GUILayout.Space(10);
+            DrawRoot();
             GUILayout.Space(10);
             DrawTool();
             EditorGUILayout.EndScrollView();
@@ -266,6 +274,8 @@ namespace CWJ.UnityDevToolSetup
             {
                 return "UnityDevTool is installed.";
             }
+            if (!HasRoot)
+                return "Assets 아래의 SideAssets 또는 SideAsset 폴더를 선택해 주세요.";
             if (!ApiLevelPlan.IsPass(_rows))
             {
                 return "Complete the API level settings.";
@@ -284,10 +294,63 @@ namespace CWJ.UnityDevToolSetup
                 : null;
         }
 
+        private string _existingCache;
+
+        private static string FindExistingCache()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("ScriptableObjectStore", new[] { "Assets" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.EndsWith("/ScriptableObjectStore.asset", StringComparison.Ordinal))
+                    return path.Substring(0, path.LastIndexOf('/'));
+            }
+            return null;
+        }
+
+        private const string RootSetting = "ProjectSettings/CWJ.UnityDevToolRoot.txt";
+        [SerializeField] private DefaultAsset _root;
+
+        private static bool IsRoot(string path) =>
+            !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.Ordinal) &&
+            (path.EndsWith("/SideAssets", StringComparison.Ordinal) || path.EndsWith("/SideAsset", StringComparison.Ordinal)) &&
+            AssetDatabase.IsValidFolder(path);
+
+        private static DefaultAsset FindRoot()
+        {
+            if (System.IO.File.Exists(RootSetting))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(System.IO.File.ReadAllText(RootSetting).Trim());
+                if (IsRoot(path)) return AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
+            }
+            foreach (var path in new[] { "Assets/SideAssets", "Assets/SideAsset" })
+                if (IsRoot(path)) return AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
+            return null;
+        }
+
+        private bool HasRoot => _root && IsRoot(AssetDatabase.GetAssetPath(_root));
+
+        private void DrawRoot()
+        {
+            DrawHeader("4. Root", HasRoot);
+            using var indent = new EditorGUI.IndentLevelScope();
+            EditorGUILayout.LabelField("Root, EditorCache 파일을 둘 위치입니다. (SideAssets 폴더를 선택해주세요)", EditorStyles.wordWrappedLabel);
+            using var disabled = new EditorGUI.DisabledScope(PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null);
+            EditorGUI.BeginChangeCheck();
+            var folder = (DefaultAsset)EditorGUILayout.ObjectField("Root", _root, typeof(DefaultAsset), false);
+            if (EditorGUI.EndChangeCheck())
+            {
+                _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
+                _hasCheckedGuid = false;
+            }
+            EditorGUILayout.LabelField("경로", HasRoot ? AssetDatabase.GetAssetPath(_root) : "null");
+            if (!string.IsNullOrEmpty(_existingCache))
+                EditorGUILayout.LabelField("기존 설정 재사용", _existingCache, EditorStyles.wordWrappedLabel);
+        }
+
         private void DrawTool()
         {
             var tool = PackageInventory.Find(_catalog?.toolId);
-            DrawHeader("4. UnityDevTool", tool != null);
+            DrawHeader("5. UnityDevTool", tool != null);
             if (PackageQueue.TargetId == _catalog?.toolId)
             {
                 ShowError(PackageQueue.LastError);
@@ -360,6 +423,15 @@ namespace CWJ.UnityDevToolSetup
             Recheck();
             if (CanInstall)
             {
+                try
+                {
+                    System.IO.File.WriteAllText(RootSetting, AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(_root)));
+                }
+                catch (Exception ex)
+                {
+                    EditorUtility.DisplayDialog("Root 경로 저장 실패", ex.Message, "확인");
+                    return;
+                }
                 Approval.MarkInstalling();
                 PackageQueue.Add(_catalog.toolId, _catalog.Selected.toolSpec, RepaintIfOpen);
             }
