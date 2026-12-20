@@ -386,7 +386,7 @@ namespace CWJ.UnityDevToolSetup
         {
             bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
             string hint = canInstall ? InstallButton.text + " 눌러 설치" : busy ? "확인 중…" :
-                ready && requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : RecheckButton.text + " 버튼 클릭";
+                requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : RecheckButton.text + " 버튼 클릭";
             if (reason != null && !busy)
                 hint = reason + "\n" + RecheckButton.text + " 버튼 클릭";
 

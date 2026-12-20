@@ -8,8 +8,6 @@ namespace CWJ.UnityDevToolSetup
     internal sealed class ToolPanel
     {
         internal string ActivationCode = "";
-        private GUIStyle _statusStyle;
-        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 조건과 온라인 승인 상태를 다시 확인합니다.");
         private static readonly GUIContent ConfirmButton = new GUIContent("코드 확인", "입력한 활성화 코드를 온라인으로 확인합니다.");
 
         internal static void DrawHeader(string title, bool passed)
@@ -55,3 +53,4 @@ namespace CWJ.UnityDevToolSetup
                 EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
         }
     }
+}
