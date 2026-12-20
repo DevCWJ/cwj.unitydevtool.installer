@@ -15,6 +15,7 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
+        private GUIStyle _statusStyle;
         private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 조건 확인 시 프로젝트 GUID를 승인 서버로 전송합니다.");
         private static readonly GUIContent ConfirmButton = new GUIContent("코드 확인", "프로젝트 GUID와 입력한 활성화 코드를 승인 서버로 전송합니다.");
 
@@ -320,8 +321,21 @@ namespace CWJ.UnityDevToolSetup
                 using (new EditorGUI.DisabledScope(busy))
                     if (GUILayout.Button(RecheckButton, GUILayout.MinWidth(74))) BeginRecheck();
 
+                var button = GUI.skin.button;
+                _statusStyle ??= new GUIStyle(EditorStyles.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    font = button.font,
+                    fontSize = button.fontSize,
+                    fontStyle = button.fontStyle,
+                    normal = { textColor = button.normal.textColor },
+                    margin = button.margin,
+                    padding = button.padding,
+                    contentOffset = button.contentOffset
+                };
                 GUILayout.Label(canInstall ? ">  All PASS  >" : busy ? ">  확인 중  >" : ">  대기  >",
-                    EditorStyles.centeredGreyMiniLabel, GUILayout.Width(94));
+                    _statusStyle, GUILayout.Width(Mathf.Clamp(position.width - 238f, 100f, 130f)),
+                    GUILayout.Height(button.CalcHeight(RecheckButton, 0f)));
 
                 using (new EditorGUI.DisabledScope(!canInstall))
                     if (GUILayout.Button("Install UnityDevTool", GUILayout.MinWidth(144))) InstallUnityDevTool();
