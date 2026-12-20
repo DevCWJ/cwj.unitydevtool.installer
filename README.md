@@ -14,3 +14,5 @@ https://github.com/DevCWJ/cwj.unitydevtool.installer.git#main
 6. **All PASS**가 표시되면 같은 줄의 **Install UnityDevTool**을 누릅니다. 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. Installer에 지정된 설치 대상은 본체 main의 최신 커밋과 다를 수 있습니다.
 
 Play 모드와 전환 중, 컴파일과 임포트 중에는 Installer 창의 설정 변경과 설치가 제한됩니다. 설치 후 프로젝트 승인 상태는 **CWJ > Project Approval**에서 확인합니다.
+
+Editor/CWJ.UnityDevToolInstaller.Editor.dll은 CWJ Installer의 프로젝트 승인 통신과 서명 검증을 담당하는 Editor 전용 모듈입니다.
