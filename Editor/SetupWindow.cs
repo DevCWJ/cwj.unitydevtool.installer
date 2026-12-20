@@ -354,6 +354,9 @@ namespace CWJ.UnityDevToolSetup
 
         private void InstallUnityDevTool()
         {
+            if (!EditorUtility.DisplayDialog("UnityDevTool 설치", "현재 프로젝트에 UnityDevTool을 설치하시겠습니까?", "설치", "취소"))
+                return;
+
             Recheck();
             if (CanInstall)
             {
