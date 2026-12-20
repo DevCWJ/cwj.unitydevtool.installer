@@ -14,8 +14,6 @@ namespace CWJ.UnityDevToolSetup
     {
         private const string MenuPath = "CWJ/Package/Prepare UnityDevTool Dependencies";
         private const string StateKey = "CWJ.UnityDevToolSetup.Preparation";
-        private const string ApiKey = StateKey + ".SetApi";
-        private const string RestartKey = StateKey + ".Restart";
         private const string AttemptKey = StateKey + ".Attempted";
         private const string ImportKey = StateKey + ".ImportDeadline";
         private const string Marker = "Library/CWJ.UnityDevToolSetup/AutomaticPreparation";
@@ -37,7 +35,7 @@ namespace CWJ.UnityDevToolSetup
         internal static void PrepareDependencies()
         {
             if (CanPrepareDependencies())
-                Start(false);
+                Start();
         }
 
         [MenuItem(MenuPath, true)]
@@ -59,7 +57,7 @@ namespace CWJ.UnityDevToolSetup
 
                 Directory.CreateDirectory(Path.GetDirectoryName(Marker));
                 File.WriteAllText(Marker, "Automatic preparation attempted. Use the CWJ/Package menu to retry.");
-                Start(true);
+                Start();
             }
             catch (Exception error)
             {
@@ -75,10 +73,9 @@ namespace CWJ.UnityDevToolSetup
                     string.Equals(Path.GetFullPath(path), Path.GetFullPath(sampleScene), StringComparison.OrdinalIgnoreCase));
         }
 
-        private static void Start(bool setApi)
+        private static void Start()
         {
             SessionState.SetBool(StateKey, true);
-            SessionState.SetBool(ApiKey, setApi);
             EditorApplication.update += Tick;
         }
 
@@ -148,9 +145,6 @@ namespace CWJ.UnityDevToolSetup
                     return;
                 }
 
-                if (SessionState.GetBool(ApiKey, false))
-                    ConfigureInput();
-
                 var missing = catalog.required.Where(item => PackageInventory.Find(item.id) == null).ToArray();
                 if (missing.Length > 0)
                 {
@@ -173,46 +167,12 @@ namespace CWJ.UnityDevToolSetup
                         Debug.LogWarning("[UnityDevTool Installer] Preserving " + item.displayName + ": " + status);
                 }
 
-                if (SessionState.GetBool(ApiKey, false))
-                {
-                    var rows = ApiLevelPlan.Read();
-                    if (!ApiLevelPlan.IsPass(rows) && !ApiLevelWriter.Apply(rows, out string report))
-                    {
-                        Finish("Could not set .NET Framework. " + report);
-                        return;
-                    }
-                    if (!InputDefinePlan.Apply(out string inputReport))
-                    {
-                        Finish("Could not apply input defines. " + inputReport);
-                        return;
-                    }
-                    SessionState.EraseBool(ApiKey);
-                }
-
                 ImportTmpEssentials();
             }
             catch (Exception error)
             {
                 Finish(error.GetBaseException().Message);
             }
-        }
-
-        private static void ConfigureInput()
-        {
-            if (InputDefinePlan.ReadHandler() != 0)
-                return;
-
-            var settings = ProfileAccess6000.ReadGlobal();
-            if (EditorUtility.IsDirty(settings))
-                throw new InvalidOperationException("PlayerSettings contains unsaved changes.");
-
-            using var serialized = new SerializedObject(settings);
-            var handler = serialized.FindProperty("activeInputHandler");
-            handler.intValue = 2;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(settings);
-            AssetDatabase.SaveAssets();
-            SessionState.SetBool(RestartKey, true);
         }
 
         private static void ImportTmpEssentials()
@@ -251,17 +211,11 @@ namespace CWJ.UnityDevToolSetup
         {
             EditorApplication.update -= Tick;
             SessionState.EraseBool(StateKey);
-            SessionState.EraseBool(ApiKey);
             SessionState.EraseBool(AttemptKey);
             SessionState.EraseString(ImportKey);
             _request = null;
             _checking = false;
             _generation++;
-            if (SessionState.GetBool(RestartKey, false))
-            {
-                SessionState.EraseBool(RestartKey);
-                Debug.Log("[UnityDevTool Installer] Restart Unity to activate Both input backends.");
-            }
             if (error == null)
                 Debug.Log("[UnityDevTool Installer] Dependency preparation complete.");
             else
