@@ -16,7 +16,7 @@ namespace CWJ.UnityDevToolSetup
         private int _handler;
         private Vector2 _scroll;
         private const string GuidDisclosure =
-            "An online approval check sends this Unity project's product GUID and activation code to the approval service.";
+            "온라인 승인을 요청하면 이 Unity 프로젝트의 제품 GUID와 입력한 활성화 코드가 승인 서버로 전송됩니다.";
 
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
@@ -112,7 +112,8 @@ namespace CWJ.UnityDevToolSetup
                 EditorGUILayout.EndScrollView();
                 return;
             }
-            EditorGUILayout.LabelField("1. Api Compatibility Level", EditorStyles.boldLabel);
+            var isPass = ApiLevelPlan.IsPass(_rows);
+            EditorGUILayout.LabelField(isPass ? "1. API Compatibility Level PASS" : "1. API Compatibility Level", EditorStyles.boldLabel);
             foreach (var row in _rows)
             {
                 var status = row.IsBlocked ? "Blocked: " + row.BlockReason : row.IsMatch ? "Pass" : "Mismatch";
@@ -120,10 +121,9 @@ namespace CWJ.UnityDevToolSetup
                     (row.IsBlocked ? "Unknown" : row.Current.ToString()) +
                     (row.IsInherited ? " (inherited)" : "") + " / " + status, EditorStyles.wordWrappedLabel);
             }
-            var isPass = ApiLevelPlan.IsPass(_rows);
-            EditorGUILayout.LabelField(isPass ? "Pass" : _rows.Count(row => row.IsMatch) + "/" + _rows.Count);
             if (!isPass)
             {
+                EditorGUILayout.LabelField(_rows.Count(row => row.IsMatch) + "/" + _rows.Count);
                 EditorGUILayout.LabelField("Changing the default affects targets without an explicit value.", EditorStyles.wordWrappedLabel);
                 using (new EditorGUI.DisabledScope(ProjectPreparation.IsRunning || _rows.Any(row => row.IsBlocked)))
                 {
@@ -155,7 +155,8 @@ namespace CWJ.UnityDevToolSetup
 
         private void DrawRequired(bool isPass)
         {
-            EditorGUILayout.LabelField("2. Required Packages", EditorStyles.boldLabel);
+            var titleRect = EditorGUILayout.GetControlRect();
+            bool allInstalled = PackageInventory.IsReady && _error == null && _catalog?.required?.Length > 0;
             ShowError(PackageInventory.ErrorMessage);
             if (PackageQueue.TargetId != _catalog?.toolId)
             {
@@ -166,9 +167,11 @@ namespace CWJ.UnityDevToolSetup
             {
                 if (package == null)
                 {
+                    allInstalled = false;
                     continue;
                 }
                 bool isSatisfied = PackageInventory.IsSatisfied(package, out var status);
+                allInstalled &= isSatisfied;
                 EditorGUILayout.LabelField(package.displayName + " / " + status, EditorStyles.wordWrappedLabel);
                 if (!isSatisfied)
                 {
@@ -182,12 +185,14 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-
+            EditorGUI.LabelField(titleRect, allInstalled ? "2. Required Packages PASS" : "2. Required Packages", EditorStyles.boldLabel);
         }
 
         private void DrawInput()
         {
-            EditorGUILayout.LabelField("3. Input Define", EditorStyles.boldLabel);
+            bool blocked = _inputRows.Any(row => row.BlockReason != null);
+            bool needsDefine = _inputRows.Any(row => row.IsNeeded);
+            EditorGUILayout.LabelField(!blocked && !needsDefine ? "3. Input Define PASS" : "3. Input Define", EditorStyles.boldLabel);
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
             EditorGUILayout.LabelField("Active Input Handling: " + handler);
             if (_handler == 0 || _handler == 2)
@@ -203,21 +208,11 @@ namespace CWJ.UnityDevToolSetup
                 }
                 EditorGUILayout.LabelField(row.OwnerName + " / " + row.TargetName + " / " + status, EditorStyles.wordWrappedLabel);
             }
-            if (_inputRows.Any(row => row.BlockReason != null))
+            if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button("Add " + InputDefinePlan.Symbol))
             {
-                return;
+                InputDefinePlan.Apply(out _report);
+                Recheck();
             }
-            if (_inputRows.Any(row => row.IsNeeded))
-            {
-                if (!ProjectPreparation.IsRunning && GUILayout.Button("Add " + InputDefinePlan.Symbol))
-                {
-                    InputDefinePlan.Apply(out _report);
-                    Recheck();
-                }
-                return;
-            }
-            EditorGUILayout.LabelField("Pass");
-
         }
 
         private string GetToolInstallBlocker()
@@ -254,7 +249,8 @@ namespace CWJ.UnityDevToolSetup
 
         private void DrawTool()
         {
-            EditorGUILayout.LabelField("4. UnityDevTool", EditorStyles.boldLabel);
+            var tool = PackageInventory.Find(_catalog?.toolId);
+            EditorGUILayout.LabelField(tool != null ? "4. UnityDevTool PASS" : "4. UnityDevTool", EditorStyles.boldLabel);
             if (PackageQueue.TargetId == _catalog?.toolId)
             {
                 ShowError(PackageQueue.LastError);
@@ -265,7 +261,6 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.LabelField("Installer target", spec.Substring(separator + 1), EditorStyles.wordWrappedLabel);
             }
-            var tool = PackageInventory.Find(_catalog?.toolId);
             if (tool != null)
             {
                 EditorGUILayout.LabelField($"Installed {tool.version} ({tool.source})");
