@@ -15,8 +15,8 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
-        private const string GuidDisclosure =
-            "온라인 승인을 요청하면 이 Unity 프로젝트의 제품 GUID와 입력한 활성화 코드가 승인 서버로 전송됩니다.";
+        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 조건 확인 시 프로젝트 GUID를 승인 서버로 전송합니다.");
+        private static readonly GUIContent ConfirmButton = new GUIContent("코드 확인", "프로젝트 GUID와 입력한 활성화 코드를 승인 서버로 전송합니다.");
 
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
@@ -286,7 +286,6 @@ namespace CWJ.UnityDevToolSetup
                 EditorGUILayout.LabelField($"Installed {tool.version} ({tool.source})");
                 if (!string.IsNullOrEmpty(tool.git?.hash))
                     EditorGUILayout.LabelField("Installed commit", tool.git.hash, EditorStyles.wordWrappedLabel);
-                EditorGUILayout.LabelField("Project approval is shown in CWJ/Project Approval.", EditorStyles.wordWrappedLabel);
                 return;
             }
 
@@ -295,14 +294,11 @@ namespace CWJ.UnityDevToolSetup
             bool canInstall = CanInstall;
             if (reason == null && ready && !canInstall && Approval.RequiresCode)
             {
-                var spec = _catalog.Selected.toolSpec;
-                EditorGUILayout.LabelField("Installer target", spec.Substring(spec.LastIndexOf('#') + 1), EditorStyles.wordWrappedLabel);
-                EditorGUILayout.LabelField(GuidDisclosure, EditorStyles.wordWrappedLabel);
-                EditorGUILayout.HelpBox(Approval.Status, MessageType.Info);
-                _activationCode = EditorGUILayout.PasswordField("Activation code", _activationCode);
+                using var codeRow = new EditorGUILayout.HorizontalScope();
+                _activationCode = EditorGUILayout.PasswordField("활성화 코드", _activationCode);
                 using (new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode)))
                 {
-                    if (GUILayout.Button("Confirm project approval"))
+                    if (GUILayout.Button(ConfirmButton, GUILayout.Width(85)))
                     {
                         Approval.RequestApproval(_activationCode);
                         _activationCode = "";
@@ -314,7 +310,7 @@ namespace CWJ.UnityDevToolSetup
 
             bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
             string hint = canInstall ? "Install UnityDevTool 눌러 설치" : busy ? "확인 중…" :
-                ready && Approval.RequiresCode ? "활성화 코드를 입력하고 승인을 확인하세요." : "Recheck 버튼 클릭";
+                ready && Approval.RequiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : "Recheck 버튼 클릭";
             if (reason != null && !busy)
                 hint = reason + "\nRecheck 버튼 클릭";
 
@@ -322,7 +318,7 @@ namespace CWJ.UnityDevToolSetup
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(busy))
-                    if (GUILayout.Button("Recheck", GUILayout.MinWidth(74))) BeginRecheck();
+                    if (GUILayout.Button(RecheckButton, GUILayout.MinWidth(74))) BeginRecheck();
 
                 GUILayout.Label(canInstall ? ">  All PASS  >" : busy ? ">  확인 중  >" : ">  대기  >",
                     EditorStyles.centeredGreyMiniLabel, GUILayout.Width(94));
