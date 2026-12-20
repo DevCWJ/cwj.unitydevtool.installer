@@ -17,8 +17,8 @@ namespace CWJ.UnityDevToolSetup
         private int _handler;
         private Vector2 _scroll;
         private GUIStyle _statusStyle;
-        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 조건과 온라인 승인 상태를 다시 확인합니다.");
-        private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "설치 조건을 확인한 후 UnityDevTool을 설치합니다.");
+        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 환경과 필수 요소를 다시 확인합니다.");
+        private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
         [NonSerialized] private bool _rechecking;
