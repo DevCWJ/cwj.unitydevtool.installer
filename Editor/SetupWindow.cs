@@ -106,6 +106,12 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.HelpBox(_error, MessageType.Error);
             }
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                EditorGUILayout.HelpBox("Exit Play Mode and wait for compilation and import to finish.", MessageType.Info);
+                EditorGUILayout.EndScrollView();
+                return;
+            }
             EditorGUILayout.LabelField("1. Api Compatibility Level", EditorStyles.boldLabel);
             foreach (var row in _rows)
             {
@@ -220,6 +226,10 @@ namespace CWJ.UnityDevToolSetup
             {
                 return _error;
             }
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isUpdating)
+            {
+                return "Wait for Edit Mode and project import to finish.";
+            }
             if (PackageInventory.Find(_catalog.toolId) != null)
             {
                 return "UnityDevTool is installed.";
@@ -249,10 +259,18 @@ namespace CWJ.UnityDevToolSetup
             {
                 ShowError(PackageQueue.LastError);
             }
+            var spec = _catalog?.Selected?.toolSpec;
+            int separator = spec?.LastIndexOf('#') ?? -1;
+            if (separator >= 0 && separator + 1 < spec.Length)
+            {
+                EditorGUILayout.LabelField("Installer target", spec.Substring(separator + 1), EditorStyles.wordWrappedLabel);
+            }
             var tool = PackageInventory.Find(_catalog?.toolId);
             if (tool != null)
             {
                 EditorGUILayout.LabelField($"Installed {tool.version} ({tool.source})");
+                if (!string.IsNullOrEmpty(tool.git?.hash))
+                    EditorGUILayout.LabelField("Installed commit", tool.git.hash, EditorStyles.wordWrappedLabel);
                 EditorGUILayout.LabelField("Project approval is shown in CWJ/Project Approval.", EditorStyles.wordWrappedLabel);
                 return;
             }
