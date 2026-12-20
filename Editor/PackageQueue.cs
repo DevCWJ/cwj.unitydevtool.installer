@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.Requests;
-using CWJ.InstallerApproval;
+using CWJ.InstallerAppr;
 
 namespace CWJ.UnityDevToolSetup
 {
