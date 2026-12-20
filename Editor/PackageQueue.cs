@@ -52,6 +52,11 @@ namespace CWJ.UnityDevToolSetup
             SessionState.SetString(PendingKey, id);
             try
             {
+                if (id == PackageInventory.InputSystemId && InputDefinePlan.ReadHandler() == 0)
+                {
+                    Finish("Old 입력 설정에서는 Input System을 설치하지 않습니다.");
+                    return;
+                }
                 _request = Client.Add(spec);
                 EditorApplication.update += Poll;
             }

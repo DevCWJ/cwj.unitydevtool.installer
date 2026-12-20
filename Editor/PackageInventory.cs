@@ -23,10 +23,14 @@ namespace CWJ.UnityDevToolSetup
             if (required != null)
             {
                 AddRequiredPackages(required);
+                if (InputDefinePlan.ReadHandler() == 0)
+                    required.RemoveAll(item => item?.id == InputSystemId);
                 catalog.required = required.ToArray();
             }
             return catalog;
         }
+
+        internal const string InputSystemId = "com.unity.inputsystem";
 
         private static void AddRequiredPackages(List<SetupCatalog.Package> required)
         {

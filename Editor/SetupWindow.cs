@@ -60,7 +60,7 @@ namespace CWJ.UnityDevToolSetup
             _rechecking = false;
             Recheck();
             if (_error == null && PackageInventory.IsReady && !ProjectPreparation.IsRunning &&
-                _inputRows.Any(row => row.IsNeeded) && PackageInventory.Find("com.unity.inputsystem") != null)
+                _inputRows.Any(row => row.IsNeeded) && PackageInventory.Find(PackageInventory.InputSystemId) != null)
             {
                 if (!InputDefinePlan.Apply(out _report))
                     return;
