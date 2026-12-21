@@ -14,9 +14,9 @@ Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 
 
 | 항목 | 확인할 내용 |
 | --- | --- |
-| 1. API Compatibility Level | 필요한 경우 **Set .NET Framework**를 누릅니다. |
+| 1. API Compatibility Level | .NET Framework로 설정되어 있지않다면 **Set .NET Framework**를 누릅니다. |
 | 2. Required Packages | 누락된 패키지는 **CWJ → Package → Prepare UnityDevTool Dependencies**로 설치합니다. 기존 패키지 버전은 유지합니다. |
-| 3. Input Define | New 전용이면 의존성 준비 또는 **Recheck** 시 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가합니다. |
+| 3. Input Define | Input System 설정이 'New' 이면 의존성 준비 또는 **Recheck** 시 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가됩니다. |
 | 4. Root | `Assets/SideAssets` 또는 `Assets/SideAsset`을 선택합니다. 경로가 null이면 폴더를 먼저 만듭니다. |
 | 5. UnityDevTool | **Recheck → All PASS → Install UnityDevTool** 순서로 진행한 뒤 확인 창에서 **설치**를 누릅니다. |
 
