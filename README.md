@@ -1,21 +1,18 @@
 # UnityDevTool Installer
 
 Unity 6000.0에서 Package Manager의 **Install package from git URL**에 아래 주소를 입력합니다.
-
-```text
-https://github.com/DevCWJ/cwj.unitydevtool.installer.git#main
-```
+<br>
+```https://github.com/DevCWJ/cwj.unitydevtool.installer.git#main```
 
 ## 설치 순서
 
 Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**를 선택합니다.
-
-Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 있습니다.
+<br>Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 있습니다.
 
 | 항목 | 확인할 내용 |
 | --- | --- |
 | 1. API Compatibility Level | .NET Framework로 설정되어 있지않다면 **Set .NET Framework**를 누릅니다. |
-| 2. Required Packages | 누락된 패키지는 **CWJ → Package → Prepare UnityDevTool Dependencies**로 설치합니다. 기존 패키지 버전은 유지합니다. |
+| 2. Required Packages | 누락된 패키지는 **CWJ → Package → Prepare UnityDevTool Dependencies**로 설치합니다. <br> 기존 패키지 버전은 유지합니다. |
 | 3. Input Define | Input System 설정이 'New' 이면 의존성 준비 또는 **Recheck** 시 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가됩니다. |
 | 4. Root | `Assets/SideAssets` 또는 `Assets/SideAsset`을 선택합니다. 경로가 null이면 폴더를 먼저 만듭니다. |
 | 5. UnityDevTool | **Recheck → All PASS → Install UnityDevTool** 순서로 진행한 뒤 확인 창에서 **설치**를 누릅니다. |
@@ -24,13 +21,13 @@ Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 
 
 ## 설치 시 유의사항
 - Assets 아래에 `.meta`와 `Scenes/SampleScene.unity` 이외의 파일이 없으면 빈 프로젝트로 인식, 
-  최초 자동 준비에서 누락된 필수 패키지와 TMP Essential Resources를 설치합니다. 
-  이때 Input System 설정이 Old면 Both로 변경하므로 Unity를 다시 시작합니다.
+  <br>최초 자동 준비에서 누락된 필수 패키지와 TMP Essential Resources를 설치합니다. 
+  <br>이때 Input System 설정이 Old면 Both로 변경하므로 Unity를 다시 시작합니다.
 - 빈 프로젝트가 아니라면 기존 프로젝트의 Input System 타입을 유지합니다.
 - UnityDevTool 자체 설정, 캐시는 Assets 내부에서 재사용합니다. Root 아래 `CWJ/UnityDevTool/_EditorCache`에 저장됩니다.
 - 자체 설정, 캐시의 경로를 위해 Root경로를 설정하고 우선적으로  `SideAssets` or `SideAsset` 를 선택합니다.
 
 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
-신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 
-이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
-Play 모드와 전환 중, 컴파일과 임포트 중에는 설정 변경과 설치가 제한됩니다.
+<br>신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 
+<br>이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
+<br>Play 모드와 전환 중, 컴파일과 임포트 중에는 설정 변경과 설치가 제한됩니다.
