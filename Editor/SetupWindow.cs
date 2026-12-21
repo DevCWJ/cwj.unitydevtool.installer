@@ -16,19 +16,66 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
-        private GUIStyle _statusStyle;
+        private GUIStyle _badge;
         private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 환경과 필수 요소를 다시 확인합니다.");
         private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
         [NonSerialized] private bool _rechecking;
         [NonSerialized] private bool _hasCheckedGuid;
-        [NonSerialized] private readonly ToolPanel _panel = new ToolPanel();
+        [NonSerialized] private string _activationCode = "";
         private string _approvalStatus;
         private bool _lastApproved;
 
         [MenuItem("CWJ/Package/UnityDevTool Installer", priority = 51)]
-        internal static void Open() => GetWindow<SetupWindow>("UnityDevTool Installer");
+        internal static void Open()
+        {
+            bool exists = HasOpenInstances<SetupWindow>();
+            var window = GetWindow<SetupWindow>("UnityDevTool Installer");
+            if (exists || window.docked)
+                return;
+
+            var bounds = EditorGUIUtility.GetMainWindowPosition();
+            var size = Vector2.Min(new Vector2(580, 760), bounds.size);
+            window.position = new Rect(bounds.center - size * 0.5f, size);
+        }
+
+        private static Color StatusColor(bool passed)
+        {
+            if (EditorGUIUtility.isProSkin)
+                return passed ? new Color(0.40f, 0.86f, 0.56f) : new Color(1f, 0.76f, 0.36f);
+            return passed ? new Color(0.06f, 0.46f, 0.21f) : new Color(0.65f, 0.32f, 0.03f);
+        }
+
+        private void Section(string title, bool passed)
+        {
+            Section(EditorGUILayout.GetControlRect(false, 26), title, passed);
+        }
+
+        private void Section(Rect rect, string title, bool passed)
+        {
+            var color = StatusColor(passed);
+            EditorGUI.DrawRect(rect, new Color(0.5f, 0.5f, 0.5f, 0.13f));
+            EditorGUI.DrawRect(new Rect(rect.x, rect.y, 3, rect.height), color);
+            rect.xMin += 8;
+            rect.xMax -= 8;
+            GUI.Label(rect, title, EditorStyles.boldLabel);
+            _badge ??= new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleRight };
+            _badge.normal.textColor = color;
+            GUI.Label(rect, passed ? "PASS" : "확인 필요", _badge);
+        }
+
+        private static void CheckRow(bool passed, string text)
+        {
+            using var row = new EditorGUILayout.HorizontalScope();
+            GUILayout.Space(6);
+            var box = GUILayoutUtility.GetRect(18, EditorGUIUtility.singleLineHeight, GUILayout.Width(18));
+            if (Event.current.type == EventType.Repaint)
+            {
+                EditorStyles.toggle.Draw(box, GUIContent.none, false, false, passed, false);
+            }
+            GUILayout.Label(text, EditorStyles.wordWrappedLabel);
+        }
 
         private void OnEnable()
         {
@@ -49,7 +96,7 @@ namespace CWJ.UnityDevToolSetup
         private void BeginRecheck()
         {
             _report = null;
-            _panel.ActivationCode = "";
+            _activationCode = "";
             _checkedGuid = PlayerSettings.productGUID;
             _hasCheckedGuid = false;
             _rechecking = true;
@@ -87,7 +134,7 @@ namespace CWJ.UnityDevToolSetup
             if (_checkedGuid != PlayerSettings.productGUID)
             {
                 _hasCheckedGuid = false;
-                _panel.ActivationCode = "";
+                _activationCode = "";
                 Repaint();
                 return;
             }
@@ -148,15 +195,15 @@ namespace CWJ.UnityDevToolSetup
                 return;
             }
             var isPass = ApiLevelPlan.IsPass(_rows);
-            DrawHeader("1. API Compatibility Level", isPass);
-            using (new EditorGUI.IndentLevelScope()) DrawApi(isPass);
-            GUILayout.Space(10);
+            Section("1. API Compatibility Level", isPass);
+            DrawApi(isPass);
+            GUILayout.Space(6);
             DrawRequired(isPass);
-            GUILayout.Space(10);
+            GUILayout.Space(6);
             DrawInput();
-            GUILayout.Space(10);
+            GUILayout.Space(6);
             DrawRoot();
-            GUILayout.Space(10);
+            GUILayout.Space(6);
             DrawTool();
             EditorGUILayout.EndScrollView();
         }
@@ -165,10 +212,12 @@ namespace CWJ.UnityDevToolSetup
         {
             foreach (var row in _rows)
             {
-                var status = row.IsBlocked ? "Blocked: " + row.BlockReason : row.IsMatch ? "Pass" : "Mismatch";
-                EditorGUILayout.LabelField(row.OwnerName + " / " + row.TargetName + " / " +
-                    (row.IsBlocked ? "Unknown" : row.Current.ToString()) +
-                    (row.IsInherited ? " (inherited)" : "") + " / " + status, EditorStyles.wordWrappedLabel);
+                string level = row.IsBlocked ? row.BlockReason : row.Current.ToString();
+                if (row.IsInherited)
+                    level += " (inherited)";
+                if (!row.IsMatch && !row.IsBlocked)
+                    level += " → .NET Framework";
+                CheckRow(row.IsMatch, $"{row.OwnerName} / {row.TargetName} / {level}");
             }
             if (!isPass)
             {
@@ -191,16 +240,16 @@ namespace CWJ.UnityDevToolSetup
 
         private void DrawRequired(bool isPass)
         {
-            var titleRect = EditorGUILayout.GetControlRect();
-            using var indent = new EditorGUI.IndentLevelScope();
-            bool allInstalled = PackageInventory.IsReady && _error == null && _catalog?.required?.Length > 0;
+            var packages = _catalog?.required ?? Array.Empty<SetupCatalog.Package>();
+            var title = EditorGUILayout.GetControlRect(false, 26);
+            bool allInstalled = PackageInventory.IsReady && _error == null && packages.Length > 0;
             ShowError(PackageInventory.ErrorMessage);
             if (PackageQueue.TargetId != _catalog?.toolId)
             {
                 ShowError(PackageQueue.LastError);
             }
 
-            foreach (var package in _catalog?.required ?? Array.Empty<SetupCatalog.Package>())
+            foreach (var package in packages)
             {
                 if (package == null)
                 {
@@ -211,7 +260,7 @@ namespace CWJ.UnityDevToolSetup
                 allInstalled &= isSatisfied;
                 if (hide)
                     continue;
-                EditorGUILayout.LabelField(package.displayName + " / " + status, EditorStyles.wordWrappedLabel);
+                CheckRow(isSatisfied, package.displayName + " / " + status);
                 if (!isSatisfied)
                 {
 
@@ -224,17 +273,16 @@ namespace CWJ.UnityDevToolSetup
                     }
                 }
             }
-            GUI.Label(titleRect, allInstalled ? "2. Required Packages  PASS" : "2. Required Packages", EditorStyles.boldLabel);
+            Section(title, "2. Required Packages", allInstalled);
         }
 
         private void DrawInput()
         {
             bool blocked = _inputRows.Any(row => row.BlockReason != null);
             bool needsDefine = _inputRows.Any(row => row.IsNeeded);
-            DrawHeader("3. Input Define", !blocked && !needsDefine);
-            using var indent = new EditorGUI.IndentLevelScope();
+            Section("3. Input Define", !blocked && !needsDefine && _handler >= 0 && _handler <= 2);
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
-            EditorGUILayout.LabelField("Active Input Handling: " + handler);
+            CheckRow(_handler >= 0 && _handler <= 2, "Active Input Handling / " + handler);
             if (_handler == 0 || _handler == 2)
             {
                 EditorGUILayout.LabelField("현재 프로젝트의 입력 설정을 유지합니다.");
@@ -247,7 +295,7 @@ namespace CWJ.UnityDevToolSetup
                     status = "설정 불가: " + row.BlockReason;
                 }
                 string owner = row.OwnerName == ApiLevelPlan.DefaultOwner ? "기본 프로젝트 설정" : row.OwnerName;
-                EditorGUILayout.LabelField(owner + " / " + row.TargetName + " / " + status, EditorStyles.wordWrappedLabel);
+                CheckRow(row.BlockReason == null && !row.IsNeeded, owner + " / " + row.TargetName + " / " + status);
             }
             if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button(InputDefinePlan.Symbol + " 추가"))
             {
@@ -352,9 +400,8 @@ namespace CWJ.UnityDevToolSetup
 
         private void DrawRoot()
         {
-            DrawHeader("4. Root", HasRoot);
-            using var indent = new EditorGUI.IndentLevelScope();
-            EditorGUILayout.LabelField("Root, EditorCache 파일을 둘 위치입니다. (SideAssets 폴더를 선택해주세요)", EditorStyles.wordWrappedLabel);
+            Section("4. Root", HasRoot);
+            CheckRow(HasRoot, HasRoot ? "Root / " + AssetDatabase.GetAssetPath(_root) : "EditorCache를 둘 폴더를 선택하세요.");
             using var disabled = new EditorGUI.DisabledScope(PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null);
             EditorGUI.BeginChangeCheck();
             var folder = (DefaultAsset)EditorGUILayout.ObjectField("Root", _root, typeof(DefaultAsset), false);
@@ -364,9 +411,8 @@ namespace CWJ.UnityDevToolSetup
                 _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
                 _hasCheckedGuid = false;
             }
-            EditorGUILayout.LabelField("경로", HasRoot ? AssetDatabase.GetAssetPath(_root) : "null");
-            if (!string.IsNullOrEmpty(_existingCache))
-                EditorGUILayout.LabelField("기존 설정 재사용", _existingCache, EditorStyles.wordWrappedLabel);
+            if (HasRoot && !string.IsNullOrEmpty(_existingCache))
+                CheckRow(true, "기존 설정 재사용 / " + _existingCache);
         }
 
         private void DrawTool()
@@ -376,10 +422,34 @@ namespace CWJ.UnityDevToolSetup
             var tool = PackageInventory.Find(id);
             string reason = GetToolInstallBlocker();
             bool canInstall = CanInstall;
-            _panel.DrawTool(tool, PackageQueue.TargetId == id ? PackageQueue.LastError : null,
-                reason, ready, canInstall);
-            if (tool == null)
-                DrawInstallActions(reason, canInstall, ready && Approval.RequiresCode);
+            Section("5. UnityDevTool", tool != null);
+            ShowError(PackageQueue.TargetId == id ? PackageQueue.LastError : null);
+            if (tool != null)
+            {
+                CheckRow(true, $"Installed {tool.version} ({tool.source})");
+                if (!string.IsNullOrEmpty(tool.git?.hash))
+                    CheckRow(true, "Commit / " + tool.git.hash);
+                return;
+            }
+
+            CheckRow(false, "UnityDevTool 설치 필요");
+            if (reason == null && ready && !canInstall)
+            {
+                if (Approval.RequiresCode)
+                {
+                    using var codeRow = new EditorGUILayout.HorizontalScope();
+                    _activationCode = EditorGUILayout.PasswordField("활성화 코드", _activationCode);
+                    using var disabled = new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode));
+                    if (GUILayout.Button("코드 확인", GUILayout.Width(85)))
+                    {
+                        Approval.RequestApproval(_activationCode);
+                        _activationCode = "";
+                    }
+                }
+                else if (!Approval.IsChecking && !string.IsNullOrEmpty(Approval.Status))
+                    EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
+            }
+            DrawInstallActions(reason, canInstall, ready && Approval.RequiresCode);
         }
 
         private void DrawInstallActions(string reason, bool canInstall, bool requiresCode)
@@ -396,21 +466,7 @@ namespace CWJ.UnityDevToolSetup
                 using (new EditorGUI.DisabledScope(busy))
                     if (GUILayout.Button(RecheckButton, GUILayout.MinWidth(74))) BeginRecheck();
 
-                var button = GUI.skin.button;
-                _statusStyle ??= new GUIStyle(EditorStyles.label)
-                {
-                    alignment = TextAnchor.MiddleCenter,
-                    font = button.font,
-                    fontSize = button.fontSize,
-                    fontStyle = button.fontStyle,
-                    normal = { textColor = button.normal.textColor },
-                    margin = button.margin,
-                    padding = button.padding,
-                    contentOffset = button.contentOffset
-                };
-                GUILayout.Label(canInstall ? ">  All PASS  >" : busy ? ">  확인 중  >" : ">  대기  >",
-                    _statusStyle, GUILayout.Width(Mathf.Clamp(position.width - 238f, 100f, 130f)),
-                    GUILayout.Height(button.CalcHeight(RecheckButton, 0f)));
+                GUILayout.FlexibleSpace();
 
                 using (new EditorGUI.DisabledScope(!canInstall))
                     if (GUILayout.Button(InstallButton, GUILayout.MinWidth(144))) InstallUnityDevTool();

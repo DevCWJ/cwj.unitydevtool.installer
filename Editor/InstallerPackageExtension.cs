@@ -24,8 +24,15 @@ namespace CWJ.UnityDevToolSetup
             _root = new VisualElement();
             _root.style.flexDirection = FlexDirection.Row;
             _root.style.flexWrap = Wrap.Wrap;
-            _root.Add(new Button(SetupWindow.Open) { text = "Open UnityDevTool Installer" });
-            _root.Add(new Button(() => Application.OpenURL(Repository)) { text = "Open GitHub" });
+            _root.Add(new Button(() => Application.OpenURL(Repository))
+            {
+                name = "cwj-installer-github", text = "GitHub",
+                style = { width = 80, flexShrink = 0, height = 22, marginLeft = 11, marginRight = 6 }
+            });
+            _root.Add(new Button(SetupWindow.Open)
+            {
+                text = "Open UnityDevTool Installer", style = { height = 22, marginLeft = 0 }
+            });
             UpdateVisibility();
             return _root;
         }
