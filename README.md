@@ -9,6 +9,7 @@ https://github.com/DevCWJ/cwj.unitydevtool.installer.git#main
 ## 설치 순서
 
 Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**를 선택합니다.
+
 Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 있습니다.
 
 | 항목 | 확인할 내용 |
@@ -22,12 +23,14 @@ Unity 메뉴의 **CWJ → Package → UnityDevTool Installer**에서도 열 수 
 창을 다시 열면 **Recheck**를 한 번 눌러야 합니다.
 
 ## 설치 시 유의사항
+- Assets 아래에 `.meta`와 `Scenes/SampleScene.unity` 이외의 파일이 없으면 빈 프로젝트로 인식, 
+  최초 자동 준비에서 누락된 필수 패키지와 TMP Essential Resources를 설치합니다. 
+  이때 Input System 설정이 Old면 Both로 변경하므로 Unity를 다시 시작합니다.
+- 빈 프로젝트가 아니라면 기존 프로젝트의 Input System 타입을 유지합니다.
+- UnityDevTool 자체 설정, 캐시는 Assets 내부에서 재사용합니다. Root 아래 `CWJ/UnityDevTool/_EditorCache`에 저장됩니다.
+- 자체 설정, 캐시의 경로를 위해 Root경로를 설정하고 우선적으로  `SideAssets` or `SideAsset` 를 선택합니다.
 
-- 기존 프로젝트의 입력 방식은 유지합니다. Old에서는 Input System을 설치하거나 제거하지 않습니다. New와 Both에서는 필수 패키지로 검사합니다.
-- Assets 아래에 `.meta`와 `Scenes/SampleScene.unity` 이외의 파일이 없으면 최초 자동 준비에서 누락된 필수 패키지와 TMP Essential Resources를 설치합니다. 
-  이때 Old는 Both로 변경하므로 Unity를 다시 시작합니다.
-- Root 후보가 둘이면 파일이나 하위 폴더가 있는 쪽을 우선합니다. `.meta`는 제외하며 조건이 같으면 `SideAssets`를 선택합니다.
-- 기존 설정은 원래 위치에서 재사용합니다. 새 설정은 선택한 Root 아래 `CWJ/UnityDevTool/_EditorCache`에 저장합니다.
-
-본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
+본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
+신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 
+이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
 Play 모드와 전환 중, 컴파일과 임포트 중에는 설정 변경과 설치가 제한됩니다.
