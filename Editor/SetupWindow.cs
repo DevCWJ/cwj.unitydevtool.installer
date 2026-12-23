@@ -17,12 +17,13 @@ namespace CWJ.UnityDevToolSetup
         private int _handler;
         private Vector2 _scroll;
         private GUIStyle _badge;
-        private static readonly GUIContent RecheckButton = new GUIContent("Recheck", "설치 환경과 필수 요소를 다시 확인합니다.");
+        private static readonly GUIContent PrepareButton = new GUIContent("Prepare", "설치 환경을 확인하고 Root에 EditorCache를 준비합니다.");
         private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
         private double _nextApprovalUpdate;
         [NonSerialized] private bool _rechecking;
         [NonSerialized] private bool _hasCheckedGuid;
+        [NonSerialized] private bool _hasCache;
         [NonSerialized] private string _activationCode = "";
         private string _approvalStatus;
         private bool _lastApproved;
@@ -95,6 +96,12 @@ namespace CWJ.UnityDevToolSetup
 
         private void BeginRecheck()
         {
+            if (HasRoot)
+            {
+                EditorCacheSetup.Ensure(CacheDirectory);
+                _hasCache = EditorCacheSetup.IsReady(CacheDirectory);
+            }
+
             _report = null;
             _activationCode = "";
             _checkedGuid = PlayerSettings.productGUID;
@@ -165,6 +172,7 @@ namespace CWJ.UnityDevToolSetup
         private void Recheck()
         {
             _existingCache = FindExistingCache();
+            _hasCache = EditorCacheSetup.IsReady(CacheDirectory);
             _catalog = null;
             try
             {
@@ -320,6 +328,10 @@ namespace CWJ.UnityDevToolSetup
             }
             if (!HasRoot)
                 return "Assets 아래의 SideAssets 또는 SideAsset 폴더를 선택하십시오.";
+            if (!_hasCache)
+            {
+                return PrepareButton.text + "를 눌러 Root에 EditorCache를 생성하십시오.";
+            }
             if (!ApiLevelPlan.IsPass(_rows))
             {
                 return "API 레벨 설정을 완료하십시오.";
@@ -398,9 +410,11 @@ namespace CWJ.UnityDevToolSetup
 
         private bool HasRoot => _root && IsRoot(AssetDatabase.GetAssetPath(_root));
 
+        private string CacheDirectory => HasRoot ? EditorCacheSetup.GetDirectory(AssetDatabase.GetAssetPath(_root), _existingCache) : null;
+
         private void DrawRoot()
         {
-            Section("4. Root", HasRoot);
+            Section("4. Root", HasRoot && _hasCache);
             CheckRow(HasRoot, HasRoot ? "Root / " + AssetDatabase.GetAssetPath(_root) : "EditorCache를 둘 폴더를 선택하세요.");
             using var disabled = new EditorGUI.DisabledScope(PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null);
             EditorGUI.BeginChangeCheck();
@@ -410,9 +424,13 @@ namespace CWJ.UnityDevToolSetup
                 _manualRoot = true;
                 _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
                 _hasCheckedGuid = false;
+                _hasCache = EditorCacheSetup.IsReady(CacheDirectory);
             }
-            if (HasRoot && !string.IsNullOrEmpty(_existingCache))
-                CheckRow(true, "기존 설정 재사용 / " + _existingCache);
+            if (HasRoot)
+            {
+                string state = _hasCache ? (string.IsNullOrEmpty(_existingCache) ? "준비됨" : "기존 설정 재사용") : "Prepare 필요";
+                CheckRow(_hasCache, "EditorCache / " + CacheDirectory + " / " + state);
+            }
         }
 
         private void DrawTool()
@@ -456,15 +474,15 @@ namespace CWJ.UnityDevToolSetup
         {
             bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
             string hint = canInstall ? InstallButton.text + " 눌러 설치" : busy ? "확인 중…" :
-                requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : RecheckButton.text + " 버튼 클릭";
+                requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : PrepareButton.text + " 버튼 클릭";
             if (reason != null && !busy)
-                hint = reason + "\n" + RecheckButton.text + " 버튼 클릭";
+                hint = reason + "\n" + PrepareButton.text + " 버튼 클릭";
 
             EditorGUILayout.HelpBox(hint, MessageType.Info);
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(busy))
-                    if (GUILayout.Button(RecheckButton, GUILayout.MinWidth(74))) BeginRecheck();
+                    if (GUILayout.Button(PrepareButton, GUILayout.MinWidth(74))) BeginRecheck();
 
                 GUILayout.FlexibleSpace();
 

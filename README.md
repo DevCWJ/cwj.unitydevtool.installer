@@ -13,11 +13,11 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 | --- | --- |
 | 1. API Compatibility Level | .NET Framework로 설정되어 있지않다면 **Set .NET Framework**를 누릅니다. |
 | 2. Required Packages | 누락된 패키지는 **CWJ → Package → Prepare UnityDevTool Dependencies**로 설치합니다. <br> 기존 패키지 버전은 유지합니다. |
-| 3. Input Define | Input System 설정이 'New' 이면 의존성 준비 또는 **Recheck** 시 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가됩니다. |
-| 4. Root | `Assets/SideAssets` 또는 `Assets/SideAsset`을 선택합니다. 경로가 null이면 폴더를 먼저 만듭니다. |
-| 5. UnityDevTool | **Recheck → All PASS → Install UnityDevTool** 순서로 진행한 뒤 확인 창에서 **설치**를 누릅니다. |
+| 3. Input Define | Input System 설정이 'New' 이면 의존성 준비 또는 **Prepare** 시 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가됩니다. |
+| 4. Root | `Assets/SideAssets` 또는 `Assets/SideAsset`이 있으면 자동으로 지정됩니다. 없으면 폴더를 만들고 선택합니다. <br> **Prepare**를 누르면 Root 아래에 `CWJ/UnityDevTool/_EditorCache`와 설정 파일을 생성합니다. |
+| 5. UnityDevTool | **Prepare → All PASS → Install UnityDevTool** 순서로 진행한 뒤 확인 창에서 **설치**를 누릅니다. |
 
-창을 다시 열면 **Recheck**를 한 번 눌러야 합니다.
+창을 다시 열면 **Prepare**를 한 번 눌러야 합니다.
 
 ## 설치 시 유의사항
 - Assets 아래에 `.meta`와 `Scenes/SampleScene.unity` 이외의 파일이 없으면 빈 프로젝트로 인식, 
@@ -25,7 +25,8 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 - 빈 프로젝트여도 Input System 설정(Old / New / Both)은 변경하지 않고 기존 설정을 유지합니다.
   <br>Input System 패키지 설치 중 Unity가 backend 전환을 묻는 창을 띄우면 **No**를 눌러야 기존 설정이 유지됩니다.
 - UnityDevTool 자체 설정, 캐시는 Assets 내부에서 재사용합니다. Root 아래 `CWJ/UnityDevTool/_EditorCache`에 저장됩니다.
-  <br>이 폴더와 설정 파일은 UnityDevTool 설치 후 자동으로 생성되므로 Root 폴더만 미리 만들어두면 됩니다.
+  <br>이 폴더와 설정 파일이 없으면 Install이 비활성화되며 **Prepare**를 눌러 생성합니다.
+  <br>설정값은 UnityDevTool 설치 후 현재 프로젝트에 맞게 채워집니다.
 - 자체 설정, 캐시의 경로를 위해 Root경로를 설정하고 우선적으로  `SideAssets` or `SideAsset` 를 선택합니다.
 
 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
