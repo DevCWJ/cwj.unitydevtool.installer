@@ -428,7 +428,9 @@ namespace CWJ.UnityDevToolSetup
             }
             if (HasRoot)
             {
-                string state = _hasCache ? (string.IsNullOrEmpty(_existingCache) ? "준비됨" : "기존 설정 재사용") : "Prepare 필요";
+                //Root 밖에서 찾은 캐시만 재사용으로 표시함
+                bool isReused = CacheDirectory != EditorCacheSetup.GetDirectory(AssetDatabase.GetAssetPath(_root), null);
+                string state = _hasCache ? (isReused ? "기존 설정 재사용" : "준비됨") : "Prepare 필요";
                 CheckRow(_hasCache, "EditorCache / " + CacheDirectory + " / " + state);
             }
         }
