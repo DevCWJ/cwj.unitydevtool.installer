@@ -85,6 +85,7 @@ namespace CWJ.UnityDevToolSetup
             PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
+            CheckGit();
             EditorApplication.update += UpdateApproval;
         }
 
@@ -107,7 +108,16 @@ namespace CWJ.UnityDevToolSetup
             _checkedGuid = PlayerSettings.productGUID;
             _hasCheckedGuid = false;
             _rechecking = true;
+            CheckGit();
             PackageInventory.Refresh(FinishRecheck);
+        }
+
+        private void CheckGit()
+        {
+            if (_catalog != null && _error == null)
+            {
+                GitAccess.Check(_catalog.toolSpec, RepaintIfOpen);
+            }
         }
 
         private void FinishRecheck()
@@ -257,6 +267,12 @@ namespace CWJ.UnityDevToolSetup
                 ShowError(PackageQueue.LastError);
             }
 
+            allInstalled &= GitAccess.IsInstalled;
+            CheckRow(GitAccess.IsInstalled, "Git / " + (GitAccess.HasResult ? GitAccess.Version ?? "설치 필요" : "확인 중…"));
+            if (GitAccess.HasResult && !GitAccess.IsInstalled)
+            {
+                EditorGUILayout.HelpBox(GitAccess.InstallHint, MessageType.Warning);
+            }
             foreach (var package in packages)
             {
                 if (package == null)
@@ -325,6 +341,10 @@ namespace CWJ.UnityDevToolSetup
             if (PackageInventory.Find(_catalog.toolId) != null)
             {
                 return "UnityDevTool 설치 완료.";
+            }
+            if (GitAccess.HasResult && !GitAccess.IsInstalled)
+            {
+                return GitAccess.InstallHint;
             }
             if (!HasRoot)
                 return "Assets 아래의 SideAssets 또는 SideAsset 폴더를 선택하십시오.";
@@ -453,6 +473,7 @@ namespace CWJ.UnityDevToolSetup
             }
 
             CheckRow(false, "UnityDevTool 설치 필요");
+            DrawRepositoryAccess();
             if (reason == null && ready && !canInstall)
             {
                 if (Approval.RequiresCode)
@@ -472,9 +493,33 @@ namespace CWJ.UnityDevToolSetup
             DrawInstallActions(reason, canInstall, ready && Approval.RequiresCode);
         }
 
+        /// <summary>
+        /// 본체 저장소를 이 PC의 git으로 읽을 수 있는지 표시함
+        /// 실패해도 Install은 막지 않음, Package Manager는 로그인 창을 띄울 수 있음
+        /// </summary>
+        private static void DrawRepositoryAccess()
+        {
+            if (!GitAccess.HasResult || !GitAccess.IsInstalled)
+            {
+                return;
+            }
+            bool canRead = GitAccess.AccessError == null;
+            CheckRow(canRead, "저장소 접근 / " + (canRead ? "확인됨" : GitAccess.AccessError));
+            if (canRead)
+            {
+                return;
+            }
+            EditorGUILayout.HelpBox("터미널에서 아래 명령을 실행해 로그인한 뒤 " + PrepareButton.text + "를 다시 누르세요.\n" +
+                GitAccess.LoginCommand, MessageType.Warning);
+            if (GUILayout.Button("명령 복사"))
+            {
+                EditorGUIUtility.systemCopyBuffer = GitAccess.LoginCommand;
+            }
+        }
+
         private void DrawInstallActions(string reason, bool canInstall, bool requiresCode)
         {
-            bool busy = _rechecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
+            bool busy = _rechecking || GitAccess.IsChecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
             string hint = canInstall ? InstallButton.text + " 눌러 설치" : busy ? "확인 중…" :
                 requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : PrepareButton.text + " 버튼 클릭";
             if (reason != null && !busy)

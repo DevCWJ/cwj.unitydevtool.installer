@@ -30,6 +30,8 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 - 자체 설정, 캐시의 경로를 위해 Root경로를 설정하고 우선적으로  `SideAssets` or `SideAsset` 를 선택합니다.
 
 본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
+<br>Installer가 PC의 git 설치와 본체 저장소 접근을 확인하며, 접근이 안 되면 창에 표시된 명령을 터미널에서 실행해 로그인합니다.
+<br>Git GUI 도구에만 로그인된 PC는 Package Manager가 쓰는 git에서 따로 로그인해야 합니다. 
 <br>신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 
 <br>이미 설치한 본체는 Package Manager에서 Update를 눌러 갱신합니다.
 <br>Play 모드와 전환 중, 컴파일과 임포트 중에는 설정 변경과 설치가 제한됩니다.
