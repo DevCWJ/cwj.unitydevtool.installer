@@ -29,7 +29,8 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
   <br>설정값은 UnityDevTool 설치 후 현재 프로젝트에 맞게 채워집니다.
 - 자체 설정, 캐시의 경로를 위해 Root경로를 설정하고 우선적으로  `SideAssets` or `SideAsset` 를 선택합니다.
 
-본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
+본체는 Installer를 받은 서버의 같은 그룹에 있는 `cwj.unitydevtool` 저장소에서 설치합니다. 
+<br>본체 저장소에 접근할 수 있는 Git 인증이 필요합니다. 
 <br>Installer가 PC의 git 설치와 본체 저장소 접근을 확인하며, 접근이 안 되면 창에 표시된 명령을 터미널에서 실행해 로그인합니다.
 <br>Git GUI 도구에만 로그인된 PC는 Package Manager가 쓰는 git에서 따로 로그인해야 합니다. 
 <br>신규 설치 시 본체 저장소의 기본 브랜치(현재 main)에서 최신 커밋을 가져옵니다. 

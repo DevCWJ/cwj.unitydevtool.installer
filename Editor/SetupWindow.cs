@@ -187,6 +187,7 @@ namespace CWJ.UnityDevToolSetup
             try
             {
                 _catalog = PackageInventory.ReadCatalog();
+                _catalog.toolSpec = InstallerSource.ResolveToolSpec(_catalog.toolSpec);
                 _catalog.Validate(out _error);
             }
             catch (Exception ex)

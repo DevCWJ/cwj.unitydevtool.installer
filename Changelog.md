@@ -1,6 +1,12 @@
 #	UnityDevToolInstaller Changelog
 
-## <commit> (26.12.25_12:09:04)
+## <commit> (26.12.27_01:25:00)
+### Added
+ - GitHub, GitLab용 버그와 기능 요청 Issue 양식 추가
+### Changed
+ - Installer를 받은 서버와 같은 서버(GitHub, GitLab)에서 UnityDevTool을 설치하도록 변경, 같은 그룹에 cwj.unitydevtool 저장소가 있어야 함
+
+## <9240642> (26.12.25_12:09:04)
 ### Added
  - Changelog 추가
 
