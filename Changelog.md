@@ -1,12 +1,16 @@
 #	UnityDevToolInstaller Changelog
 
-## <commit> (26.12.27_01:25:00)
+## v1.0.14-alpha.3 <commit> (26.12.28_01:54:10)
+### Changed
+ - 버전을 alpha, beta 방식으로 표기 (정식 tag 뒤의 커밋은 다음 버전의 -alpha.n, -beta.n)
+
+## v1.0.14-alpha.2 <2427987> (26.12.27_01:25:00)
 ### Added
  - GitHub, GitLab용 버그와 기능 요청 Issue 양식 추가
 ### Changed
  - Installer를 받은 서버와 같은 서버(GitHub, GitLab)에서 UnityDevTool을 설치하도록 변경, 같은 그룹에 cwj.unitydevtool 저장소가 있어야 함
 
-## <9240642> (26.12.25_12:09:04)
+## v1.0.14-alpha.1 <9240642> (26.12.25_12:09:04)
 ### Added
  - Changelog 추가
 
