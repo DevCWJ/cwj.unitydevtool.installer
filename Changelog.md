@@ -1,6 +1,10 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.3 <commit> (26.12.28_01:54:10)
+## v1.0.14-alpha.4 <commit> (26.12.30_10:03:40)
+### Changed
+ - Installer 창의 Active Input Handling 설명과 Root 폴더 선택 칸을 한 줄로 표시, 상태 설명은 " : "로 구분 (SetupWindow)
+
+## v1.0.14-alpha.3 <3430540> (26.12.28_01:54:10)
 ### Changed
  - 버전을 alpha, beta 방식으로 표기 (정식 tag 뒤의 커밋은 다음 버전의 -alpha.n, -beta.n)
 

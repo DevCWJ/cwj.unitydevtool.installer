@@ -66,16 +66,27 @@ namespace CWJ.UnityDevToolSetup
             GUI.Label(rect, passed ? "PASS" : "확인 필요", _badge);
         }
 
-        private static void CheckRow(bool passed, string text)
+        /// <summary>
+        /// 확인 결과 한 줄을 그림
+        /// </summary>
+        /// <param name = "passed">확인을 통과했는지 여부</param>
+        /// <param name = "text">" / "로 이은 항목과 값</param>
+        /// <param name = "note">" : " 뒤에 붙일 상태나 설명, 없으면 null</param>
+        private static void CheckRow(bool passed, string text, string note = null)
         {
             using var row = new EditorGUILayout.HorizontalScope();
+            DrawCheck(passed);
+            GUILayout.Label(note == null ? text : text + " : " + note, EditorStyles.wordWrappedLabel);
+        }
+
+        private static void DrawCheck(bool passed)
+        {
             GUILayout.Space(6);
             var box = GUILayoutUtility.GetRect(18, EditorGUIUtility.singleLineHeight, GUILayout.Width(18));
             if (Event.current.type == EventType.Repaint)
             {
                 EditorStyles.toggle.Draw(box, GUIContent.none, false, false, passed, false);
             }
-            GUILayout.Label(text, EditorStyles.wordWrappedLabel);
         }
 
         private void OnEnable()
@@ -231,10 +242,15 @@ namespace CWJ.UnityDevToolSetup
         {
             foreach (var row in _rows)
             {
-                string level = row.IsBlocked ? row.BlockReason : row.Current.ToString();
+                if (row.IsBlocked)
+                {
+                    CheckRow(row.IsMatch, $"{row.OwnerName} / {row.TargetName}", row.BlockReason);
+                    continue;
+                }
+                string level = row.Current.ToString();
                 if (row.IsInherited)
                     level += " (inherited)";
-                if (!row.IsMatch && !row.IsBlocked)
+                if (!row.IsMatch)
                     level += " → .NET Framework";
                 CheckRow(row.IsMatch, $"{row.OwnerName} / {row.TargetName} / {level}");
             }
@@ -269,7 +285,14 @@ namespace CWJ.UnityDevToolSetup
             }
 
             allInstalled &= GitAccess.IsInstalled;
-            CheckRow(GitAccess.IsInstalled, "Git / " + (GitAccess.HasResult ? GitAccess.Version ?? "설치 필요" : "확인 중…"));
+            if (GitAccess.IsInstalled)
+            {
+                CheckRow(true, "Git / " + GitAccess.Version);
+            }
+            else
+            {
+                CheckRow(false, "Git", GitAccess.HasResult ? "설치 필요" : "확인 중…");
+            }
             if (GitAccess.HasResult && !GitAccess.IsInstalled)
             {
                 EditorGUILayout.HelpBox(GitAccess.InstallHint, MessageType.Warning);
@@ -307,20 +330,17 @@ namespace CWJ.UnityDevToolSetup
             bool needsDefine = _inputRows.Any(row => row.IsNeeded);
             Section("3. Input Define", !blocked && !needsDefine && _handler >= 0 && _handler <= 2);
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
-            CheckRow(_handler >= 0 && _handler <= 2, "Active Input Handling / " + handler);
-            if (_handler == 0 || _handler == 2)
-            {
-                EditorGUILayout.LabelField("현재 프로젝트의 입력 설정을 유지합니다.");
-            }
+            CheckRow(_handler >= 0 && _handler <= 2, "Active Input Handling / " + handler,
+                _handler == 0 || _handler == 2 ? "현재 프로젝트의 입력 설정을 유지합니다." : null);
             foreach (var row in _inputRows)
             {
                 string status = row.HasSymbol ? "이미 추가됨" : row.IsNeeded ? "추가 필요" : "추가할 필요 없음";
                 if (row.BlockReason != null)
                 {
-                    status = "설정 불가: " + row.BlockReason;
+                    status = "설정 불가, " + row.BlockReason;
                 }
                 string owner = row.OwnerName == ApiLevelPlan.DefaultOwner ? "기본 프로젝트 설정" : row.OwnerName;
-                CheckRow(row.BlockReason == null && !row.IsNeeded, owner + " / " + row.TargetName + " / " + status);
+                CheckRow(row.BlockReason == null && !row.IsNeeded, owner + " / " + row.TargetName, status);
             }
             if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button(InputDefinePlan.Symbol + " 추가"))
             {
@@ -385,6 +405,7 @@ namespace CWJ.UnityDevToolSetup
         }
 
         private const string RootSetting = "ProjectSettings/CWJ.UnityDevToolRoot.txt";
+        private const float RootFieldWidth = 180f;
         [SerializeField] private DefaultAsset _root;
         [SerializeField] private bool _manualRoot;
 
@@ -436,11 +457,22 @@ namespace CWJ.UnityDevToolSetup
         private void DrawRoot()
         {
             Section("4. Root", HasRoot && _hasCache);
-            CheckRow(HasRoot, HasRoot ? "Root / " + AssetDatabase.GetAssetPath(_root) : "EditorCache를 둘 폴더를 선택하세요.");
-            using var disabled = new EditorGUI.DisabledScope(PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null);
-            EditorGUI.BeginChangeCheck();
-            var folder = (DefaultAsset)EditorGUILayout.ObjectField("Root", _root, typeof(DefaultAsset), false);
-            if (EditorGUI.EndChangeCheck())
+            bool isLocked = PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null;
+            DefaultAsset folder;
+            bool isChanged;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawCheck(HasRoot);
+                GUILayout.Label(HasRoot ? "Root / " + AssetDatabase.GetAssetPath(_root) : "Root : EditorCache를 둘 폴더를 선택하세요.", EditorStyles.wordWrappedLabel);
+                using (new EditorGUI.DisabledScope(isLocked))
+                {
+                    EditorGUI.BeginChangeCheck();
+                    folder = (DefaultAsset)EditorGUILayout.ObjectField(_root, typeof(DefaultAsset), false, GUILayout.Width(RootFieldWidth));
+                    isChanged = EditorGUI.EndChangeCheck();
+                }
+            }
+            using var disabled = new EditorGUI.DisabledScope(isLocked);
+            if (isChanged)
             {
                 _manualRoot = true;
                 _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
@@ -452,7 +484,7 @@ namespace CWJ.UnityDevToolSetup
                 //Root 밖에서 찾은 캐시만 재사용으로 표시함
                 bool isReused = CacheDirectory != EditorCacheSetup.GetDirectory(AssetDatabase.GetAssetPath(_root), null);
                 string state = _hasCache ? (isReused ? "기존 설정 재사용" : "준비됨") : "Prepare 필요";
-                CheckRow(_hasCache, "EditorCache / " + CacheDirectory + " / " + state);
+                CheckRow(_hasCache, "EditorCache / " + CacheDirectory, state);
             }
         }
 
@@ -473,7 +505,7 @@ namespace CWJ.UnityDevToolSetup
                 return;
             }
 
-            CheckRow(false, "UnityDevTool 설치 필요");
+            CheckRow(false, "UnityDevTool", "설치 필요");
             DrawRepositoryAccess();
             if (reason == null && ready && !canInstall)
             {
@@ -505,7 +537,7 @@ namespace CWJ.UnityDevToolSetup
                 return;
             }
             bool canRead = GitAccess.AccessError == null;
-            CheckRow(canRead, "저장소 접근 / " + (canRead ? "확인됨" : GitAccess.AccessError));
+            CheckRow(canRead, "저장소 접근", canRead ? "확인됨" : GitAccess.AccessError);
             if (canRead)
             {
                 return;
