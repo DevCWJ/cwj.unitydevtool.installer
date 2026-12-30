@@ -16,11 +16,17 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
-        private GUIStyle _badge;
+        private GUIStyle _badge, _logStyle, _tipStyle;
         private static readonly GUIContent PrepareButton = new GUIContent("Prepare", "설치 환경을 확인하고 Root에 EditorCache를 준비합니다.");
         private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
-        private double _nextApprovalUpdate;
+        private double _nextTick;
+        private Vector2 _logScroll;
+        private float _logBottom;
+        [NonSerialized] private bool _isLogAtBottom = true;
+        [NonSerialized] private int _logVersion;
+        private const float LogHeight = 120f;
+        [NonSerialized] private bool _isInitialized;
         [NonSerialized] private bool _rechecking;
         [NonSerialized] private bool _hasCheckedGuid;
         [NonSerialized] private bool _hasCache;
@@ -37,7 +43,7 @@ namespace CWJ.UnityDevToolSetup
                 return;
 
             var bounds = EditorGUIUtility.GetMainWindowPosition();
-            var size = Vector2.Min(new Vector2(580, 760), bounds.size);
+            var size = Vector2.Min(new Vector2(580, 880), bounds.size);
             window.position = new Rect(bounds.center - size * 0.5f, size);
         }
 
@@ -48,22 +54,23 @@ namespace CWJ.UnityDevToolSetup
             return passed ? new Color(0.06f, 0.46f, 0.21f) : new Color(0.65f, 0.32f, 0.03f);
         }
 
-        private void Section(string title, bool passed)
+        private void Section(SetupStep step, bool passed)
         {
-            Section(EditorGUILayout.GetControlRect(false, 26), title, passed);
+            Section(EditorGUILayout.GetControlRect(false, 26), step, passed);
         }
 
-        private void Section(Rect rect, string title, bool passed)
+        private void Section(Rect rect, SetupStep step, bool passed)
         {
             var color = StatusColor(passed);
             EditorGUI.DrawRect(rect, new Color(0.5f, 0.5f, 0.5f, 0.13f));
             EditorGUI.DrawRect(new Rect(rect.x, rect.y, 3, rect.height), color);
             rect.xMin += 8;
             rect.xMax -= 8;
-            GUI.Label(rect, title, EditorStyles.boldLabel);
+            GUI.Label(rect, AutoSetup.GetTitle(step), EditorStyles.boldLabel);
             _badge ??= new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleRight };
             _badge.normal.textColor = color;
-            GUI.Label(rect, passed ? "PASS" : "확인 필요", _badge);
+            bool isActive = AutoSetup.IsRunning && AutoSetup.CurrentStep == step;
+            GUI.Label(rect, passed ? "PASS" : isActive ? "진행 중" : "확인 필요", _badge);
         }
 
         /// <summary>
@@ -91,19 +98,50 @@ namespace CWJ.UnityDevToolSetup
 
         private void OnEnable()
         {
-            _hasCheckedGuid = _rechecking = false;
+            _hasCheckedGuid = _rechecking = _isInitialized = false;
+            EditorApplication.update += Tick;
+        }
+
+        //domain reload 직후의 OnEnable에서는 PlayerSettings를 읽지 못해 첫 update에서 읽음
+        private void Initialize()
+        {
+            _isInitialized = true;
+            _logVersion = SetupLog.Version;
             RefreshRoot();
-            PackageQueue.RestoreAfterReload();
             PackageInventory.Refresh(RepaintIfOpen);
             Recheck();
             CheckGit();
-            EditorApplication.update += UpdateApproval;
         }
 
         private void OnDisable()
         {
             PackageInventory.CancelCallback(FinishRecheck);
-            EditorApplication.update -= UpdateApproval;
+            EditorApplication.update -= Tick;
+        }
+
+        private void Tick()
+        {
+            if (!_isInitialized)
+            {
+                Initialize();
+                return;
+            }
+            if (EditorApplication.timeSinceStartup < _nextTick)
+                return;
+
+            _nextTick = EditorApplication.timeSinceStartup + 0.25;
+            if (_logVersion != SetupLog.Version)
+            {
+                //창 밖에서 진행된 단계의 결과를 다시 읽음
+                _logVersion = SetupLog.Version;
+                RefreshRoot();
+                Recheck();
+            }
+            else if (AutoSetup.IsRunning)
+            {
+                Repaint();
+            }
+            UpdateApproval();
         }
 
         private void BeginRecheck()
@@ -135,6 +173,8 @@ namespace CWJ.UnityDevToolSetup
         {
             _rechecking = false;
             Recheck();
+            if (AutoSetup.IsRunning)
+                return;
             if (_error == null && PackageInventory.IsReady && !ProjectPreparation.IsRunning &&
                 _inputRows.Any(row => row.IsNeeded) && PackageInventory.Find(PackageInventory.InputSystemId) != null)
             {
@@ -155,10 +195,9 @@ namespace CWJ.UnityDevToolSetup
 
         private void UpdateApproval()
         {
-            if (!_hasCheckedGuid || EditorApplication.timeSinceStartup < _nextApprovalUpdate)
+            if (!_hasCheckedGuid)
                 return;
 
-            _nextApprovalUpdate = EditorApplication.timeSinceStartup + 0.25;
             if (_checkedGuid != PlayerSettings.productGUID)
             {
                 _hasCheckedGuid = false;
@@ -186,13 +225,16 @@ namespace CWJ.UnityDevToolSetup
         }
         private void OnProjectChange()
         {
+            if (!_isInitialized)
+                return;
+
             RefreshRoot();
             Recheck();
         }
 
         private void Recheck()
         {
-            _existingCache = FindExistingCache();
+            _existingCache = RootFolder.FindExistingCache();
             _hasCache = EditorCacheSetup.IsReady(CacheDirectory);
             _catalog = null;
             try
@@ -211,31 +253,213 @@ namespace CWJ.UnityDevToolSetup
             Repaint();
         }
 
+        /// <summary>
+        /// 설정 변경과 설치 버튼을 막아야 하는지 여부
+        /// </summary>
+        private static bool IsLocked => AutoSetup.IsRunning || PackageQueue.IsBusy || ProjectPreparation.IsRunning ||
+            EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating;
+
+        private bool IsAllDone => _error == null && PackageInventory.IsReady &&
+            AutoSetup.FindNextStep(_catalog, _rows, _inputRows, _hasCache) == SetupStep.None;
+
         private void OnGUI()
         {
-            _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            if (_error != null)
-            {
-                EditorGUILayout.HelpBox(_error, MessageType.Error);
-            }
-            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating)
-            {
-                EditorGUILayout.HelpBox("플레이 모드를 종료하고 Compile 및 Import가 완료될 때까지 기다리세요.", MessageType.Info);
-                EditorGUILayout.EndScrollView();
+            if (!_isInitialized)
                 return;
-            }
+
+            DrawProgress();
+            _scroll = EditorGUILayout.BeginScrollView(_scroll);
+            DrawGit();
+            GUILayout.Space(6);
             var isPass = ApiLevelPlan.IsPass(_rows);
-            Section("1. API Compatibility Level", isPass);
+            Section(SetupStep.ApiLevel, isPass);
             DrawApi(isPass);
+            GUILayout.Space(6);
+            DrawRoot();
             GUILayout.Space(6);
             DrawRequired(isPass);
             GUILayout.Space(6);
             DrawInput();
             GUILayout.Space(6);
-            DrawRoot();
-            GUILayout.Space(6);
             DrawTool();
             EditorGUILayout.EndScrollView();
+        }
+
+        private void DrawProgress()
+        {
+            GUILayout.Space(4);
+            string guide = GetGuide(out var type);
+            EditorGUILayout.HelpBox(guide, type);
+            if (AutoSetup.IsRunning)
+            {
+                int step = Mathf.Max(1, (int)AutoSetup.CurrentStep);
+                EditorGUI.ProgressBar(EditorGUILayout.GetControlRect(false, 20), (step - 1f) / AutoSetup.StepCount,
+                    $"{step}/{AutoSetup.StepCount} 단계, {AutoSetup.Elapsed}");
+            }
+            if (AutoSetup.IsWaitingForCode)
+            {
+                DrawActivationCode();
+            }
+            DrawLog();
+            DrawAutoButton();
+            if (AutoSetup.IsRunning)
+            {
+                DrawTip();
+            }
+            GUILayout.Space(6);
+        }
+
+        /// <summary>
+        /// 지금 무엇을 하는 중인지, 사용자가 무엇을 해야 하는지 정함
+        /// </summary>
+        /// <param name="type">HelpBox에 표시할 아이콘</param>
+        /// <returns>안내 문장</returns>
+        private string GetGuide(out MessageType type)
+        {
+            type = MessageType.Error;
+            if (_error != null)
+                return _error;
+
+            string waitReason = AutoSetup.GetWaitReason();
+            type = MessageType.Warning;
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return AutoSetup.IsRunning ? "Play 모드를 종료하세요. 종료하면 이어서 진행합니다." : "Play 모드를 종료하세요.";
+            if (AutoSetup.IsWaitingForCode)
+                return "6자리 활성화 코드를 입력하고 Confirm을 누르세요. 확인되면 자동으로 이어집니다.\n" + Approval.Status;
+
+            type = MessageType.Info;
+            if (AutoSetup.IsRunning)
+            {
+                string title = AutoSetup.CurrentStep == SetupStep.None ? "준비 중" : AutoSetup.GetTitle(AutoSetup.CurrentStep);
+                return "설치 중입니다. 완료될 때까지 기다려 주세요.\n현재 작업 : " + title +
+                    (waitReason == null ? "" : ", " + waitReason);
+            }
+            if (waitReason != null)
+                return waitReason + "입니다. 끝날 때까지 기다려 주세요.";
+
+            if (IsAllDone)
+            {
+                if (!EditorUtility.scriptCompilationFailed)
+                    return "설치가 완료되었습니다. 이 창을 닫아도 됩니다.";
+                type = MessageType.Warning;
+                return "설치는 완료되었지만 컴파일 오류가 있습니다. Console을 확인하세요.";
+            }
+            if (AutoSetup.Failure.Length > 0)
+            {
+                type = MessageType.Error;
+                return AutoSetup.Failure + "\n해결한 뒤 Auto Install을 다시 누르면 남은 항목부터 진행합니다.";
+            }
+            return "Auto Install을 누르면 남은 세팅과 설치를 순서대로 끝까지 진행합니다.";
+        }
+
+        /// <summary>
+        /// 새 줄이 오면 맨 아래로 내리고, 위로 올려 읽는 중이면 위치를 유지
+        /// </summary>
+        private void DrawLog()
+        {
+            _logStyle ??= new GUIStyle(EditorStyles.label) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            string text = SetupLog.Text;
+            var view = EditorGUILayout.GetControlRect(false, LogHeight);
+            //Layout, Used 이벤트의 view는 실제 크기가 아님
+            bool hasRect = Event.current.type != EventType.Layout && Event.current.type != EventType.Used;
+            float width = Mathf.Max(1, view.width - GUI.skin.verticalScrollbar.fixedWidth - 2);
+            float height = Mathf.Max(view.height, _logStyle.CalcHeight(new GUIContent(text), width));
+            if (hasRect)
+            {
+                _logBottom = height - view.height;
+            }
+            if (_isLogAtBottom)
+            {
+                _logScroll.y = _logBottom;
+            }
+            GUI.Box(view, GUIContent.none, EditorStyles.helpBox);
+            _logScroll = GUI.BeginScrollView(view, _logScroll, new Rect(0, 0, width, height));
+            EditorGUI.SelectableLabel(new Rect(0, 0, width, height), text, _logStyle);
+            GUI.EndScrollView();
+            _isLogAtBottom = _logScroll.y >= _logBottom - 1;
+        }
+
+        private void DrawAutoButton()
+        {
+            if (AutoSetup.IsRunning)
+            {
+                if (GUILayout.Button("Stop", GUILayout.Height(28)))
+                {
+                    AutoSetup.Stop();
+                    GUIUtility.ExitGUI();
+                }
+                return;
+            }
+            using var disabled = new EditorGUI.DisabledScope(_error != null || IsAllDone ||
+                EditorApplication.isPlayingOrWillChangePlaymode);
+            if (GUILayout.Button("Auto Install", GUILayout.Height(28)))
+            {
+                if (EditorUtility.DisplayDialog("UnityDevTool 자동 설치",
+                    "API Compatibility Level, Root, 필수 패키지, Input Define을 준비하고 UnityDevTool을 설치합니다.\n진행하시겠습니까?",
+                    "설치", "취소"))
+                {
+                    AutoSetup.Start(RootPath);
+                }
+                GUIUtility.ExitGUI();
+            }
+        }
+
+        private void DrawTip()
+        {
+            if (WaitTips.Count == 0)
+                return;
+
+            _tipStyle ??= new GUIStyle(EditorStyles.wordWrappedLabel) { alignment = TextAnchor.MiddleLeft };
+            using var row = new EditorGUILayout.HorizontalScope();
+            GUILayout.Label(WaitTips.Current, _tipStyle, GUILayout.MinHeight(34));
+            if (GUILayout.Button("Prev", GUILayout.Width(50), GUILayout.Height(34)))
+                WaitTips.Move(-1);
+            if (GUILayout.Button("Next", GUILayout.Width(50), GUILayout.Height(34)))
+                WaitTips.Move(1);
+        }
+
+        private void DrawActivationCode()
+        {
+            using var codeRow = new EditorGUILayout.HorizontalScope();
+            _activationCode = EditorGUILayout.PasswordField("활성화 코드", _activationCode);
+            using var disabled = new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode));
+            if (GUILayout.Button("Confirm", GUILayout.Width(85)))
+            {
+                Approval.RequestApproval(_activationCode);
+                _activationCode = "";
+            }
+        }
+
+        /// <summary>
+        /// git 설치와 본체 저장소 접근을 표시
+        /// 접근이 안 돼도 Install UnityDevTool은 막지 않음, Package Manager는 로그인 창을 띄울 수 있음
+        /// </summary>
+        private void DrawGit()
+        {
+            bool needsAccess = PackageInventory.Find(_catalog?.toolId) == null;
+            bool canRead = GitAccess.AccessError == null;
+            Section(SetupStep.Git, GitAccess.IsInstalled && (canRead || !needsAccess));
+            if (!GitAccess.IsInstalled)
+            {
+                CheckRow(false, "Git", GitAccess.HasResult ? "설치 필요" : "확인 중…");
+                if (GitAccess.HasResult)
+                    EditorGUILayout.HelpBox(GitAccess.InstallHint, MessageType.Warning);
+                return;
+            }
+            CheckRow(true, "Git / " + GitAccess.Version);
+            if (!needsAccess)
+                return;
+
+            CheckRow(canRead, "저장소 접근", canRead ? "확인됨" : GitAccess.AccessError);
+            if (canRead)
+                return;
+
+            EditorGUILayout.HelpBox("터미널에서 아래 명령을 실행해 로그인한 뒤 Auto Install을 누르세요.\n" +
+                GitAccess.LoginCommand, MessageType.Warning);
+            if (GUILayout.Button("Copy Command"))
+            {
+                EditorGUIUtility.systemCopyBuffer = GitAccess.LoginCommand;
+            }
         }
 
         private void DrawApi(bool isPass)
@@ -258,7 +482,7 @@ namespace CWJ.UnityDevToolSetup
             {
                 EditorGUILayout.LabelField(_rows.Count(row => row.IsMatch) + "/" + _rows.Count);
                 EditorGUILayout.LabelField("기본값을 변경하면 별도 설정이 없는 플랫폼에도 적용됩니다.", EditorStyles.wordWrappedLabel);
-                using (new EditorGUI.DisabledScope(ProjectPreparation.IsRunning || _rows.Any(row => row.IsBlocked)))
+                using (new EditorGUI.DisabledScope(IsLocked || _rows.Any(row => row.IsBlocked)))
                 {
                     if (GUILayout.Button("Set .NET Framework"))
                     {
@@ -279,24 +503,11 @@ namespace CWJ.UnityDevToolSetup
             var title = EditorGUILayout.GetControlRect(false, 26);
             bool allInstalled = PackageInventory.IsReady && _error == null && packages.Length > 0;
             ShowError(PackageInventory.ErrorMessage);
-            if (PackageQueue.TargetId != _catalog?.toolId)
+            if (!PackageQueue.HasTarget(_catalog?.toolId))
             {
                 ShowError(PackageQueue.LastError);
             }
 
-            allInstalled &= GitAccess.IsInstalled;
-            if (GitAccess.IsInstalled)
-            {
-                CheckRow(true, "Git / " + GitAccess.Version);
-            }
-            else
-            {
-                CheckRow(false, "Git", GitAccess.HasResult ? "설치 필요" : "확인 중…");
-            }
-            if (GitAccess.HasResult && !GitAccess.IsInstalled)
-            {
-                EditorGUILayout.HelpBox(GitAccess.InstallHint, MessageType.Warning);
-            }
             foreach (var package in packages)
             {
                 if (package == null)
@@ -311,24 +522,23 @@ namespace CWJ.UnityDevToolSetup
                 CheckRow(isSatisfied, package.displayName + " / " + status);
                 if (!isSatisfied)
                 {
-
-                    using (new EditorGUI.DisabledScope(!isPass || (PackageQueue.IsBusy || ProjectPreparation.IsRunning) || !PackageInventory.IsReady || _error != null))
+                    using (new EditorGUI.DisabledScope(!isPass || IsLocked || !PackageInventory.IsReady || _error != null))
                     {
                         if (GUILayout.Button("Install"))
                         {
-                            PackageQueue.Add(package.id, package.spec, RepaintIfOpen);
+                            PackageQueue.Add(new[] { package.id }, new[] { package.spec }, RepaintIfOpen);
                         }
                     }
                 }
             }
-            Section(title, "2. Required Packages", allInstalled);
+            Section(title, SetupStep.Packages, allInstalled);
         }
 
         private void DrawInput()
         {
             bool blocked = _inputRows.Any(row => row.BlockReason != null);
             bool needsDefine = _inputRows.Any(row => row.IsNeeded);
-            Section("3. Input Define", !blocked && !needsDefine && _handler >= 0 && _handler <= 2);
+            Section(SetupStep.InputDefine, !blocked && !needsDefine && _handler >= 0 && _handler <= 2);
             string handler = _handler switch { 0 => "Old", 1 => "New", 2 => "Both", _ => "Unknown" };
             CheckRow(_handler >= 0 && _handler <= 2, "Active Input Handling / " + handler,
                 _handler == 0 || _handler == 2 ? "현재 프로젝트의 입력 설정을 유지합니다." : null);
@@ -342,10 +552,14 @@ namespace CWJ.UnityDevToolSetup
                 string owner = row.OwnerName == ApiLevelPlan.DefaultOwner ? "기본 프로젝트 설정" : row.OwnerName;
                 CheckRow(row.BlockReason == null && !row.IsNeeded, owner + " / " + row.TargetName, status);
             }
-            if (!blocked && needsDefine && !ProjectPreparation.IsRunning && GUILayout.Button(InputDefinePlan.Symbol + " 추가"))
+            if (!blocked && needsDefine)
             {
-                InputDefinePlan.Apply(out _report);
-                Recheck();
+                using var disabled = new EditorGUI.DisabledScope(IsLocked);
+                if (GUILayout.Button(InputDefinePlan.Symbol + " 추가"))
+                {
+                    InputDefinePlan.Apply(out _report);
+                    Recheck();
+                }
             }
         }
 
@@ -393,77 +607,34 @@ namespace CWJ.UnityDevToolSetup
 
         private string _existingCache;
 
-        private static string FindExistingCache()
-        {
-            foreach (string guid in AssetDatabase.FindAssets("ScriptableObjectStore", new[] { "Assets" }))
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith("/ScriptableObjectStore.asset", StringComparison.Ordinal))
-                    return path.Substring(0, path.LastIndexOf('/'));
-            }
-            return null;
-        }
-
-        private const string RootSetting = "ProjectSettings/CWJ.UnityDevToolRoot.txt";
         private const float RootFieldWidth = 180f;
         [SerializeField] private DefaultAsset _root;
         [SerializeField] private bool _manualRoot;
-
-        private static bool IsRoot(string path) =>
-            !string.IsNullOrEmpty(path) && path.StartsWith("Assets/", StringComparison.Ordinal) &&
-            (path.EndsWith("/SideAssets", StringComparison.Ordinal) || path.EndsWith("/SideAsset", StringComparison.Ordinal)) &&
-            AssetDatabase.IsValidFolder(path);
-
-        private static string DefaultRootPath()
-        {
-            const string standard = "Assets/SideAssets";
-            const string legacy = "Assets/SideAsset";
-            if (!AssetDatabase.IsValidFolder(standard))
-                return AssetDatabase.IsValidFolder(legacy) ? legacy : null;
-            if (AssetDatabase.IsValidFolder(legacy) && !HasRootContent(standard) && HasRootContent(legacy))
-                return legacy;
-            return standard;
-        }
-
-        private static bool HasRootContent(string folder)
-        {
-            foreach (var entry in System.IO.Directory.EnumerateFileSystemEntries(folder))
-                if (!entry.EndsWith(".meta", System.StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
 
         private void RefreshRoot()
         {
             if (_manualRoot && HasRoot) return;
             _manualRoot = false;
-            _root = FindRoot();
+            string path = AutoSetup.IsRunning ? AutoSetup.RootPath : RootFolder.Find();
+            _root = path == null ? null : AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
         }
 
-        private static DefaultAsset FindRoot()
-        {
-            if (System.IO.File.Exists(RootSetting))
-            {
-                var path = AssetDatabase.GUIDToAssetPath(System.IO.File.ReadAllText(RootSetting).Trim());
-                if (IsRoot(path)) return AssetDatabase.LoadAssetAtPath<DefaultAsset>(path);
-            }
-            var root = DefaultRootPath();
-            return root == null ? null : AssetDatabase.LoadAssetAtPath<DefaultAsset>(root);
-        }
+        private bool HasRoot => _root && RootFolder.IsRoot(AssetDatabase.GetAssetPath(_root));
 
-        private bool HasRoot => _root && IsRoot(AssetDatabase.GetAssetPath(_root));
+        private string RootPath => HasRoot ? AssetDatabase.GetAssetPath(_root) : null;
 
-        private string CacheDirectory => HasRoot ? EditorCacheSetup.GetDirectory(AssetDatabase.GetAssetPath(_root), _existingCache) : null;
+        private string CacheDirectory => HasRoot ? EditorCacheSetup.GetDirectory(RootPath, _existingCache) : null;
 
         private void DrawRoot()
         {
-            Section("4. Root", HasRoot && _hasCache);
-            bool isLocked = PackageQueue.IsBusy || PackageInventory.Find(_catalog?.toolId) != null;
+            Section(SetupStep.Root, HasRoot && _hasCache);
+            bool isLocked = IsLocked || PackageInventory.Find(_catalog?.toolId) != null;
             DefaultAsset folder;
             bool isChanged;
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawCheck(HasRoot);
-                GUILayout.Label(HasRoot ? "Root / " + AssetDatabase.GetAssetPath(_root) : "Root : EditorCache를 둘 폴더를 선택하세요.", EditorStyles.wordWrappedLabel);
+                GUILayout.Label(HasRoot ? "Root / " + RootPath : "Root : EditorCache를 둘 폴더를 선택하세요.", EditorStyles.wordWrappedLabel);
                 using (new EditorGUI.DisabledScope(isLocked))
                 {
                     EditorGUI.BeginChangeCheck();
@@ -475,14 +646,14 @@ namespace CWJ.UnityDevToolSetup
             if (isChanged)
             {
                 _manualRoot = true;
-                _root = folder && IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
+                _root = folder && RootFolder.IsRoot(AssetDatabase.GetAssetPath(folder)) ? folder : null;
                 _hasCheckedGuid = false;
                 _hasCache = EditorCacheSetup.IsReady(CacheDirectory);
             }
             if (HasRoot)
             {
                 //Root 밖에서 찾은 캐시만 재사용으로 표시함
-                bool isReused = CacheDirectory != EditorCacheSetup.GetDirectory(AssetDatabase.GetAssetPath(_root), null);
+                bool isReused = CacheDirectory != EditorCacheSetup.GetDirectory(RootPath, null);
                 string state = _hasCache ? (isReused ? "기존 설정 재사용" : "준비됨") : "Prepare 필요";
                 CheckRow(_hasCache, "EditorCache / " + CacheDirectory, state);
             }
@@ -495,8 +666,8 @@ namespace CWJ.UnityDevToolSetup
             var tool = PackageInventory.Find(id);
             string reason = GetToolInstallBlocker();
             bool canInstall = CanInstall;
-            Section("5. UnityDevTool", tool != null);
-            ShowError(PackageQueue.TargetId == id ? PackageQueue.LastError : null);
+            Section(SetupStep.Tool, tool != null);
+            ShowError(PackageQueue.HasTarget(id) ? PackageQueue.LastError : null);
             if (tool != null)
             {
                 CheckRow(true, $"Installed {tool.version} ({tool.source})");
@@ -506,59 +677,20 @@ namespace CWJ.UnityDevToolSetup
             }
 
             CheckRow(false, "UnityDevTool", "설치 필요");
-            DrawRepositoryAccess();
-            if (reason == null && ready && !canInstall)
+            //자동 진행 중의 코드 입력은 최상단에 표시
+            if (reason == null && ready && !canInstall && !AutoSetup.IsRunning)
             {
                 if (Approval.RequiresCode)
-                {
-                    using var codeRow = new EditorGUILayout.HorizontalScope();
-                    _activationCode = EditorGUILayout.PasswordField("활성화 코드", _activationCode);
-                    using var disabled = new EditorGUI.DisabledScope(!Approval.IsValidActivationCode(_activationCode));
-                    if (GUILayout.Button("코드 확인", GUILayout.Width(85)))
-                    {
-                        Approval.RequestApproval(_activationCode);
-                        _activationCode = "";
-                    }
-                }
+                    DrawActivationCode();
                 else if (!Approval.IsChecking && !string.IsNullOrEmpty(Approval.Status))
                     EditorGUILayout.HelpBox(Approval.Status, MessageType.Warning);
             }
-            DrawInstallActions(reason, canInstall, ready && Approval.RequiresCode);
+            DrawInstallActions(reason, canInstall);
         }
 
-        /// <summary>
-        /// 본체 저장소를 이 PC의 git으로 읽을 수 있는지 표시함
-        /// 실패해도 Install은 막지 않음, Package Manager는 로그인 창을 띄울 수 있음
-        /// </summary>
-        private static void DrawRepositoryAccess()
+        private void DrawInstallActions(string reason, bool canInstall)
         {
-            if (!GitAccess.HasResult || !GitAccess.IsInstalled)
-            {
-                return;
-            }
-            bool canRead = GitAccess.AccessError == null;
-            CheckRow(canRead, "저장소 접근", canRead ? "확인됨" : GitAccess.AccessError);
-            if (canRead)
-            {
-                return;
-            }
-            EditorGUILayout.HelpBox("터미널에서 아래 명령을 실행해 로그인한 뒤 " + PrepareButton.text + "를 다시 누르세요.\n" +
-                GitAccess.LoginCommand, MessageType.Warning);
-            if (GUILayout.Button("명령 복사"))
-            {
-                EditorGUIUtility.systemCopyBuffer = GitAccess.LoginCommand;
-            }
-        }
-
-        private void DrawInstallActions(string reason, bool canInstall, bool requiresCode)
-        {
-            bool busy = _rechecking || GitAccess.IsChecking || Approval.IsChecking || PackageQueue.IsBusy || ProjectPreparation.IsRunning;
-            string hint = canInstall ? InstallButton.text + " 눌러 설치" : busy ? "확인 중…" :
-                requiresCode ? "6자리 활성화 코드를 입력하고 코드 확인을 누르세요." : PrepareButton.text + " 버튼 클릭";
-            if (reason != null && !busy)
-                hint = reason + "\n" + PrepareButton.text + " 버튼 클릭";
-
-            EditorGUILayout.HelpBox(hint, MessageType.Info);
+            bool busy = _rechecking || GitAccess.IsChecking || Approval.IsChecking || IsLocked;
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(busy))
@@ -566,8 +698,9 @@ namespace CWJ.UnityDevToolSetup
 
                 GUILayout.FlexibleSpace();
 
-                using (new EditorGUI.DisabledScope(!canInstall))
-                    if (GUILayout.Button(InstallButton, GUILayout.MinWidth(144))) InstallUnityDevTool();
+                var install = new GUIContent(InstallButton.text, reason ?? InstallButton.tooltip);
+                using (new EditorGUI.DisabledScope(!canInstall || IsLocked))
+                    if (GUILayout.Button(install, GUILayout.MinWidth(144))) InstallUnityDevTool();
             }
         }
 
@@ -577,19 +710,9 @@ namespace CWJ.UnityDevToolSetup
                 return;
 
             Recheck();
-            if (CanInstall)
+            if (CanInstall && !AutoSetup.RequestToolInstall(_catalog, RootPath, RepaintIfOpen, out string error))
             {
-                try
-                {
-                    System.IO.File.WriteAllText(RootSetting, AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(_root)));
-                }
-                catch (Exception ex)
-                {
-                    EditorUtility.DisplayDialog("Root 경로 저장 실패", ex.Message, "확인");
-                    return;
-                }
-                Approval.MarkInstalling();
-                PackageQueue.Add(_catalog.toolId, _catalog.toolSpec, RepaintIfOpen);
+                EditorUtility.DisplayDialog("Root 경로 저장 실패", error, "확인");
             }
         }
     }

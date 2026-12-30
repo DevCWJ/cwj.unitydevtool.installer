@@ -10,11 +10,16 @@ namespace CWJ.UnityDevToolSetup
 {
     internal static class PackageInventory
     {
+        private const double TimeoutSeconds = 30;
+        private const int MaxRetries = 2;
         private static ListRequest _request;
+        private static double _deadline;
+        private static int _retries;
         private static PackageCollection _packages;
         private static Action _onDone;
         internal static string ErrorMessage { get; private set; }
         internal static bool IsReady => _packages != null;
+        internal static bool IsRefreshing => _request != null;
 
         internal static SetupCatalog ReadCatalog()
         {
@@ -48,9 +53,10 @@ namespace CWJ.UnityDevToolSetup
             }
             _packages = null;
             ErrorMessage = null;
+            _retries = 0;
             try
             {
-                _request = Client.List(true, true);
+                Request();
                 EditorApplication.update += Poll;
             }
             catch (Exception ex)
@@ -60,10 +66,29 @@ namespace CWJ.UnityDevToolSetup
             }
         }
 
+        private static void Request()
+        {
+            _request = Client.List(true, true);
+            _deadline = EditorApplication.timeSinceStartup + TimeoutSeconds;
+        }
+
         private static void Poll()
         {
             if (!_request.IsCompleted)
             {
+                if (EditorApplication.timeSinceStartup < _deadline)
+                {
+                    return;
+                }
+                if (_retries < MaxRetries)
+                {
+                    _retries++;
+                    SetupLog.Add("패키지 목록 응답이 없어 다시 요청합니다.");
+                    Request();
+                    return;
+                }
+                ErrorMessage = "Package Manager가 응답하지 않습니다. Unity Editor를 다시 실행하세요.";
+                Finish();
                 return;
             }
             if (_request.Status == StatusCode.Success)

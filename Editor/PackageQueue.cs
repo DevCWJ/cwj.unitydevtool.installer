@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.PackageManager;
@@ -7,57 +8,83 @@ using CWJ.InstallerAppr;
 
 namespace CWJ.UnityDevToolSetup
 {
+    [InitializeOnLoad]
     internal static class PackageQueue
     {
+        //요청한 패키지 id를 ;로 이어 저장, 비어 있지 않으면 진행 중
         private const string PendingKey = "CWJ.UnityDevToolSetup.PendingId";
-        private static AddRequest _request;
+        private static AddAndRemoveRequest _request;
         private static Action _onDone;
-        internal static bool IsBusy { get; private set; }
+        internal static bool IsBusy => SessionState.GetString(PendingKey, "").Length > 0;
         internal static string LastError { get; private set; }
-        internal static string TargetId { get; private set; }
+        private static string[] _targetIds = Array.Empty<string>();
+
+        static PackageQueue()
+        {
+            EditorApplication.delayCall += RestoreAfterReload;
+        }
+
+        /// <summary>
+        /// 마지막 요청에 포함된 패키지인지 확인, LastError를 어디에 표시할지 정할 때 사용
+        /// </summary>
+        /// <param name="id">패키지 id</param>
+        internal static bool HasTarget(string id) => _targetIds.Contains(id);
 
         internal static string Redact(string message) => Regex.Replace(message, @"://[^\s/]*@", "://");
 
-        internal static void RestoreAfterReload()
+        //domain reload가 request를 지우므로 설치 여부는 패키지 목록으로 판단
+        private static void RestoreAfterReload()
         {
-            var id = SessionState.GetString(PendingKey, "");
-            if (IsBusy || id.Length == 0)
+            if (!IsBusy)
             {
                 return;
             }
-            TargetId = id;
-            IsBusy = true;
+            _targetIds = SessionState.GetString(PendingKey, "").Split(';');
             PackageInventory.Refresh(() =>
             {
-                if (PackageInventory.IsReady && PackageInventory.Find(id) == null)
+                if (!PackageInventory.IsReady)
                 {
-                    LastError = "Install was interrupted. Press Install again.";
-                    Approval.ClearInstalling();
+                    LastError = PackageInventory.ErrorMessage;
                 }
-                SessionState.EraseString(PendingKey);
-                IsBusy = false;
+                else
+                {
+                    var missing = _targetIds.Where(id => PackageInventory.Find(id) == null).ToArray();
+                    if (missing.Length > 0)
+                    {
+                        LastError = "패키지 설치가 중단되었습니다. 다시 시도하세요. " + string.Join(", ", missing);
+                        Approval.ClearInstalling();
+                    }
+                }
+                Complete();
             });
         }
 
-        internal static void Add(string id, string spec, Action onDone)
+        /// <summary>
+        /// 여러 패키지를 요청 한 번으로 설치, resolve와 domain reload도 한 번만 일어남
+        /// </summary>
+        /// <param name="ids">설치할 패키지 id</param>
+        /// <param name="specs">ids와 같은 순서의 버전이나 git 주소</param>
+        /// <param name="onDone">끝나면 호출, domain reload가 일어나면 호출되지 않음</param>
+        internal static void Add(string[] ids, string[] specs, Action onDone)
         {
             if (IsBusy)
             {
                 return;
             }
-            IsBusy = true;
             LastError = null;
-            TargetId = id;
+            _targetIds = ids;
             _onDone = onDone;
-            SessionState.SetString(PendingKey, id);
+            string names = string.Join(", ", ids);
+            SessionState.SetString(PendingKey, string.Join(";", ids));
+            SetupLog.Add("패키지 설치 요청 : " + names);
             try
             {
-                if (id == PackageInventory.InputSystemId && InputDefinePlan.ReadHandler() == 0)
+                if (ids.Contains(PackageInventory.InputSystemId) && InputDefinePlan.ReadHandler() == 0)
                 {
                     Finish("Old 입력 설정에서는 Input System을 설치하지 않습니다.");
                     return;
                 }
-                _request = Client.Add(spec);
+                _request = Client.AddAndRemove(specs, Array.Empty<string>());
                 EditorApplication.update += Poll;
             }
             catch (Exception ex)
@@ -83,14 +110,23 @@ namespace CWJ.UnityDevToolSetup
             {
                 Approval.ClearInstalling();
             }
+            PackageInventory.Refresh(Complete);
+        }
+
+        private static void Complete()
+        {
             SessionState.EraseString(PendingKey);
-            PackageInventory.Refresh(() =>
+            if (LastError == null)
             {
-                IsBusy = false;
-                var done = _onDone;
-                _onDone = null;
-                done?.Invoke();
-            });
+                SetupLog.Add("패키지 설치 완료 : " + string.Join(", ", _targetIds));
+            }
+            else
+            {
+                SetupLog.AddError(LastError);
+            }
+            var done = _onDone;
+            _onDone = null;
+            done?.Invoke();
         }
     }
 }

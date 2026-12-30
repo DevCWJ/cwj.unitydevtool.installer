@@ -41,17 +41,21 @@ namespace CWJ.UnityDevToolSetup
         /// git 설치와 spec 저장소의 읽기 권한을 백그라운드에서 확인함
         /// </summary>
         /// <param name="spec">Package Manager에 넘기는 git 주소</param>
-        /// <param name="onDone">확인이 끝나면 main thread에서 호출됨</param>
+        /// <param name="onDone">확인이 끝나면 main thread에서 호출됨, 이미 확인 중이면 그 결과로 호출됨</param>
         internal static void Check(string spec, Action onDone)
         {
-            if (IsChecking || string.IsNullOrEmpty(spec))
+            if (string.IsNullOrEmpty(spec))
+            {
+                return;
+            }
+            _onDone += onDone;
+            if (IsChecking)
             {
                 return;
             }
             int end = spec.IndexOfAny(new[] { '?', '#' });
             string url = end < 0 ? spec : spec.Substring(0, end);
             Url = url;
-            _onDone = onDone;
             _task = Task.Run(() => Read(url));
             EditorApplication.update += Poll;
         }

@@ -40,7 +40,7 @@ namespace CWJ.UnityDevToolSetup
 
         [MenuItem(MenuPath, true)]
         private static bool CanPrepareDependencies() =>
-            !IsRunning && !PackageQueue.IsBusy && !EditorApplication.isPlayingOrWillChangePlaymode;
+            !IsRunning && !AutoSetup.IsRunning && !PackageQueue.IsBusy && !EditorApplication.isPlayingOrWillChangePlaymode;
 
         private static void Initialize()
         {
@@ -76,6 +76,7 @@ namespace CWJ.UnityDevToolSetup
         private static void Start()
         {
             SessionState.SetBool(StateKey, true);
+            SetupLog.Add("필수 패키지와 TMP 리소스 준비 시작");
             EditorApplication.update += Tick;
         }
 
@@ -157,6 +158,7 @@ namespace CWJ.UnityDevToolSetup
                     //패키지 설치 중 domain reload가 일어나도 같은 요청을 반복하지 않음
                     SessionState.SetBool(AttemptKey, true);
                     _deadline = EditorApplication.timeSinceStartup + 180;
+                    SetupLog.Add("패키지 설치 요청 : " + string.Join(", ", missing.Select(item => item.displayName)));
                     _request = Client.AddAndRemove(missing.Select(item => item.spec).ToArray(), Array.Empty<string>());
                     return;
                 }
@@ -205,6 +207,7 @@ namespace CWJ.UnityDevToolSetup
 
             //Import에서 domain reload가 일어나도 같은 리소스를 다시 가져오지 않음
             SessionState.SetString(ImportKey, DateTime.UtcNow.AddSeconds(60).Ticks.ToString());
+            SetupLog.Add("TMP Essential Resources Import");
             AssetDatabase.ImportPackage(archive, false);
         }
 
@@ -222,9 +225,9 @@ namespace CWJ.UnityDevToolSetup
             _checking = false;
             _generation++;
             if (error == null)
-                Debug.Log("[UnityDevTool Installer] Dependency preparation complete.");
+                SetupLog.Add("필수 패키지와 TMP 리소스 준비 완료");
             else
-                Debug.LogError("[UnityDevTool Installer] " + PackageQueue.Redact(error));
+                SetupLog.AddError(PackageQueue.Redact(error));
         }
     }
 }

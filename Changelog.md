@@ -1,6 +1,18 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.4 <commit> (26.12.30_10:03:40)
+## v1.0.14-alpha.5 <commit> (26.12.30_11:07:35)
+### Added
+ - Auto Install 버튼 추가, 남은 세팅과 설치를 순서대로 끝까지 진행하고 컴파일로 Editor가 다시 로드되거나 창을 닫아도 이어서 진행 (AutoSetup)
+ - 창 최상단에 지금 해야 할 일, 현재 단계와 경과 시간, 복사할 수 있는 진행 로그 표시 (SetupWindow, SetupLog)
+ - 설치를 기다리는 동안 한 줄 상식 표시, Prev와 Next로 넘김, 스프레드시트 주소를 넣으면 그 목록을 사용 (WaitTips)
+### Changed
+ - 항목 순서를 Git, API Compatibility Level, Root, Required Packages, Input Define, UnityDevTool로 변경
+ - 자동 설치에서 필수 패키지를 요청 한 번으로 함께 설치해 컴파일 대기 횟수 감소 (PackageQueue)
+### Fixed
+ - 패키지 설치 뒤 Editor가 다시 로드되면 "Global PlayerSettings unavailable" 오류가 나고 Git 상태가 "확인 중"에 머물던 문제 수정 (SetupWindow)
+ - Package Manager가 패키지 목록에 응답하지 않으면 끝없이 기다리던 문제 수정, 다시 요청한 뒤에도 응답이 없으면 원인을 표시하고 멈춤 (PackageInventory)
+
+## v1.0.14-alpha.4 <758934b> (26.12.30_10:03:40)
 ### Changed
  - Installer 창의 Active Input Handling 설명과 Root 폴더 선택 칸을 한 줄로 표시, 상태 설명은 " : "로 구분 (SetupWindow)
 
