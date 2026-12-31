@@ -1,0 +1,23 @@
+{
+  "name": "CWJ.UnityDevToolSetup.LitMotion.Editor",
+  "rootNamespace": "CWJ.UnityDevToolSetup",
+  "includePlatforms": [
+    "Editor"
+  ],
+  "references": [
+    "CWJ.UnityDevToolSetup.Editor",
+    "LitMotion",
+    "LitMotion.Editor"
+  ],
+  "defineConstraints": [
+    "CWJ_SETUP_LITMOTION"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.annulusgames.lit-motion",
+      "expression": "2.0.0",
+      "define": "CWJ_SETUP_LITMOTION"
+    }
+  ],
+  "autoReferenced": false
+}

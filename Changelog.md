@@ -1,6 +1,17 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.5 <commit> (26.12.30_11:07:35)
+## v1.0.14-alpha.6 <commit> (26.12.31_10:45:40)
+### Added
+ - Editor가 컴파일이나 Import로 멈춘 동안에도 진행 게이지와 경과 시간이 움직이고 한 줄 상식의 Prev, Next를 누를 수 있는 표시 추가 (WaitOverlay, Windows)
+ - 진행 게이지 안에 원형 회전 표시 추가, LitMotion이 설치되면 LitMotion으로 회전 (WaitSpinner)
+### Changed
+ - 한 줄 상식을 진행 게이지 바로 아래로 옮기고 UnityDevTool 설치가 끝난 뒤에도 표시 (SetupWindow)
+ - 로그 영역을 내용 높이만큼만 표시하고 로그가 없으면 숨김 (SetupWindow)
+### Fixed
+ - 로그를 클릭한 뒤 새 줄이 추가되면 로그가 빈칸으로 보이던 문제 수정 (SetupWindow)
+ - 컴파일 뒤 한 줄 상식의 글자가 검게 보이고 위치가 어긋나던 문제 수정 (SetupWindow)
+
+## v1.0.14-alpha.5 <1d41bfd> (26.12.30_11:07:35)
 ### Added
  - Auto Install 버튼 추가, 남은 세팅과 설치를 순서대로 끝까지 진행하고 컴파일로 Editor가 다시 로드되거나 창을 닫아도 이어서 진행 (AutoSetup)
  - 창 최상단에 지금 해야 할 일, 현재 단계와 경과 시간, 복사할 수 있는 진행 로그 표시 (SetupWindow, SetupLog)

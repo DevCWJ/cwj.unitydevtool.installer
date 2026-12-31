@@ -33,12 +33,16 @@ namespace CWJ.UnityDevToolSetup
         }
 
         internal static int Count => Tips.Length;
-        internal static int Index => Mathf.Clamp(SessionState.GetInt(IndexKey, 0), 0, Mathf.Max(0, Count - 1));
+        internal static int Index
+        {
+            get => Mathf.Clamp(SessionState.GetInt(IndexKey, 0), 0, Mathf.Max(0, Count - 1));
+            set => SessionState.SetInt(IndexKey, value);
+        }
         internal static string Current => Tips[Index];
 
         internal static void Move(int offset)
         {
-            SessionState.SetInt(IndexKey, (Index + offset + Count) % Count);
+            Index = (Index + offset + Count) % Count;
         }
 
         /// <summary>
@@ -91,7 +95,10 @@ namespace CWJ.UnityDevToolSetup
             return reader.ReadToEnd();
         }
 
-        private static string[] Tips
+        /// <summary>
+        /// 목록이 바뀌면 새 배열로 교체됨
+        /// </summary>
+        internal static string[] Tips
         {
             get
             {
@@ -117,7 +124,7 @@ namespace CWJ.UnityDevToolSetup
             var random = new System.Random();
             _tips = tips.OrderBy(_ => random.Next()).ToArray();
             SessionState.SetString(TipsKey, string.Join("\n", _tips));
-            SessionState.SetInt(IndexKey, 0);
+            Index = 0;
         }
 
         private static string ReadAsset(string guid)

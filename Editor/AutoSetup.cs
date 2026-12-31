@@ -62,15 +62,22 @@ namespace CWJ.UnityDevToolSetup
         internal static bool IsWaitingForCode => IsRunning && _isApproving &&
             !Approval.IsChecking && !Approval.CanInstall && Approval.RequiresCode;
 
-        internal static string Elapsed
+        /// <summary>
+        /// 자동 설치를 시작한 UTC 시각
+        /// </summary>
+        internal static long StartTicks
         {
             get
             {
                 long.TryParse(SessionState.GetString(StartKey, ""), out long start);
-                int seconds = (int)new TimeSpan(DateTime.UtcNow.Ticks - start).TotalSeconds;
-                return seconds < 60 ? seconds + "초" : seconds / 60 + "분 " + seconds % 60 + "초";
+                return start;
             }
         }
+
+        /// <summary>
+        /// 게이지에 표시할 단계 번호, 아직 정해지지 않았으면 1
+        /// </summary>
+        internal static int DisplayStep => Math.Max(1, (int)CurrentStep);
 
         /// <summary>
         /// 창에서 고른 Root, 고르지 않았으면 프로젝트에서 찾은 Root, 없으면 null
@@ -297,7 +304,7 @@ namespace CWJ.UnityDevToolSetup
             if (step == SetupStep.None)
             {
                 SessionState.EraseBool(RunningKey);
-                SetupLog.Add("설치 완료, 걸린 시간 " + Elapsed);
+                SetupLog.Add("설치 완료, 걸린 시간 " + WaitState.FormatElapsed(StartTicks));
                 return;
             }
 

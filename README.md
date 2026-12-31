@@ -20,7 +20,7 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 | 5. Input Define | Input System 설정이 'New'이면 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가합니다. |
 | 6. UnityDevTool | 설치 권한을 확인하고 UnityDevTool을 설치합니다. 활성화 코드가 필요하면 창 위쪽에 입력 칸이 표시되고, 확인되면 이어서 진행합니다. |
 
-- 창 위쪽에 지금 해야 할 일, 현재 단계, 진행 로그가 표시됩니다. 로그는 선택해서 복사할 수 있습니다.
+- 창 위쪽에 지금 해야 할 일, 현재 단계와 한 줄 상식, 진행 로그가 표시됩니다. 로그는 선택해서 복사할 수 있습니다.
 - 컴파일로 Editor가 다시 로드되거나 창을 닫아도 계속 진행합니다. Play 모드에서는 멈춰 있다가 종료하면 이어집니다.
 - 문제가 생기면 원인을 표시하고 멈춥니다. 해결한 뒤 **Auto Install**을 다시 누르면 남은 항목부터 진행합니다.
 - **Stop**을 누르면 다음 단계로 넘어가지 않습니다. 이미 보낸 패키지 요청은 취소할 수 없어 끝까지 진행됩니다.
@@ -34,8 +34,15 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 
 ### 대기 중 한 줄 상식
 
-자동 진행 중에 `Editor/WaitTips.csv`의 문장을 보여 줍니다. 첫 줄은 제목, 첫 열이 문장입니다.
+자동 진행 중과 UnityDevTool 설치가 끝난 뒤에 `Editor/WaitTips.csv`의 문장을 보여 줍니다. 첫 줄은 제목, 첫 열이 문장입니다.
 <br>`Editor/WaitTipsSource.json`의 `url`에 스프레드시트의 CSV 내보내기 주소를 넣으면 그 목록을 받아 사용하고, 받지 못하면 기본 목록을 사용합니다.
+
+### Editor가 멈춘 동안의 진행 표시
+
+컴파일이나 Import로 Editor가 멈춰도 진행 게이지와 경과 시간은 계속 움직이고, 한 줄 상식의 **Prev**, **Next**를 누를 수 있습니다.
+<br>Windows에서 자동 진행 중에만 작은 프로그램(`WaitOverlay.exe`)이 Installer 창의 같은 자리에 겹쳐 표시하며, 설치가 끝나거나 Unity를 종료하면 스스로 종료됩니다.
+<br>프로그램은 프로젝트의 `Library/UnityDevToolSetup`에 복사해 실행합니다. 실행하지 못하면 로그에 원인을 남기고 설치는 그대로 진행합니다.
+<br>소스는 `WaitOverlay~/WaitOverlay.cs`와 `Editor/WaitState.cs`이고, 고친 뒤 `WaitOverlay~/build.cmd`로 빌드합니다.
 
 ## 설치 시 유의사항
 - Assets 아래에 `.meta`와 `Scenes/SampleScene.unity` 이외의 파일이 없으면 빈 프로젝트로 인식, 

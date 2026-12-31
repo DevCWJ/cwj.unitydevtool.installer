@@ -16,7 +16,8 @@ namespace CWJ.UnityDevToolSetup
         private List<InputDefineRow> _inputRows;
         private int _handler;
         private Vector2 _scroll;
-        private GUIStyle _badge, _logStyle, _tipStyle;
+        //domain reload가 null을 빈 GUIStyle로 되살려 글자가 검게 보이므로 직렬화하지 않음
+        [NonSerialized] private GUIStyle _badge, _logStyle, _tipStyle, _barStyle;
         private static readonly GUIContent PrepareButton = new GUIContent("Prepare", "설치 환경을 확인하고 Root에 EditorCache를 준비합니다.");
         private static readonly GUIContent InstallButton = new GUIContent("Install UnityDevTool", "UnityDevTool을 설치합니다.");
         private Guid _checkedGuid;
@@ -25,7 +26,18 @@ namespace CWJ.UnityDevToolSetup
         private float _logBottom;
         [NonSerialized] private bool _isLogAtBottom = true;
         [NonSerialized] private int _logVersion;
-        private const float LogHeight = 120f;
+        private const string LogControl = "CWJ.UnityDevToolSetup.Log";
+        [NonSerialized] private int _logFocus;
+        [NonSerialized] private int _drawnLogVersion;
+        private const float MaxLogHeight = 120f;
+        private const float BarHeight = 22f;
+        private const float TipHeight = 34f;
+        private const float TipButtonWidth = 50f;
+        private const float ButtonGap = 2f;
+        private const double SpinInterval = 1 / 30.0;
+        private double _nextSpin;
+        [NonSerialized] private bool _isVisible;
+        [NonSerialized] private bool _isToolInstalled;
         [NonSerialized] private bool _isInitialized;
         [NonSerialized] private bool _rechecking;
         [NonSerialized] private bool _hasCheckedGuid;
@@ -117,6 +129,14 @@ namespace CWJ.UnityDevToolSetup
         {
             PackageInventory.CancelCallback(FinishRecheck);
             EditorApplication.update -= Tick;
+            WaitSpinner.Stop();
+            WaitOverlay.Close();
+        }
+
+        private void OnBecameInvisible()
+        {
+            _isVisible = false;
+            WaitOverlay.Hide();
         }
 
         private void Tick()
@@ -126,6 +146,11 @@ namespace CWJ.UnityDevToolSetup
                 Initialize();
                 return;
             }
+            if (WaitOverlay.Tick())
+            {
+                Repaint();
+            }
+            Spin();
             if (EditorApplication.timeSinceStartup < _nextTick)
                 return;
 
@@ -137,11 +162,25 @@ namespace CWJ.UnityDevToolSetup
                 RefreshRoot();
                 Recheck();
             }
-            else if (AutoSetup.IsRunning)
+            UpdateApproval();
+        }
+
+        /// <summary>
+        /// 자동 진행 중이고 창이 보일 때만 계속 다시 그림
+        /// </summary>
+        private void Spin()
+        {
+            if (!AutoSetup.IsRunning || !_isVisible)
             {
+                WaitSpinner.Stop();
+                return;
+            }
+            WaitSpinner.Play();
+            if (EditorApplication.timeSinceStartup >= _nextSpin)
+            {
+                _nextSpin = EditorApplication.timeSinceStartup + SpinInterval;
                 Repaint();
             }
-            UpdateApproval();
         }
 
         private void BeginRecheck()
@@ -248,6 +287,9 @@ namespace CWJ.UnityDevToolSetup
                 _error = "Installer 설정을 읽지 못했습니다. " + ex.Message;
                 Debug.LogException(ex);
             }
+            //PackageInventory는 Editor를 켠 직후와 새로고침 중에 비어 있음
+            _isToolInstalled = !string.IsNullOrEmpty(_catalog?.toolId) &&
+                UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/" + _catalog.toolId) != null;
             _rows = ApiLevelPlan.Read();
             _inputRows = InputDefinePlan.Read(out _handler);
             Repaint();
@@ -267,6 +309,10 @@ namespace CWJ.UnityDevToolSetup
             if (!_isInitialized)
                 return;
 
+            if (Event.current.type == EventType.Repaint)
+            {
+                _isVisible = true;
+            }
             DrawProgress();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             DrawGit();
@@ -290,11 +336,9 @@ namespace CWJ.UnityDevToolSetup
             GUILayout.Space(4);
             string guide = GetGuide(out var type);
             EditorGUILayout.HelpBox(guide, type);
-            if (AutoSetup.IsRunning)
+            if (AutoSetup.IsRunning || _isToolInstalled)
             {
-                int step = Mathf.Max(1, (int)AutoSetup.CurrentStep);
-                EditorGUI.ProgressBar(EditorGUILayout.GetControlRect(false, 20), (step - 1f) / AutoSetup.StepCount,
-                    $"{step}/{AutoSetup.StepCount} 단계, {AutoSetup.Elapsed}");
+                DrawWaitArea(AutoSetup.IsRunning);
             }
             if (AutoSetup.IsWaitingForCode)
             {
@@ -302,10 +346,6 @@ namespace CWJ.UnityDevToolSetup
             }
             DrawLog();
             DrawAutoButton();
-            if (AutoSetup.IsRunning)
-            {
-                DrawTip();
-            }
             GUILayout.Space(6);
         }
 
@@ -353,17 +393,24 @@ namespace CWJ.UnityDevToolSetup
         }
 
         /// <summary>
+        /// 내용 높이만큼 차지하고 MaxLogHeight를 넘으면 스크롤
         /// 새 줄이 오면 맨 아래로 내리고, 위로 올려 읽는 중이면 위치를 유지
         /// </summary>
         private void DrawLog()
         {
-            _logStyle ??= new GUIStyle(EditorStyles.label) { wordWrap = true, alignment = TextAnchor.UpperLeft };
             string text = SetupLog.Text;
-            var view = EditorGUILayout.GetControlRect(false, LogHeight);
+            if (text.Length == 0)
+            {
+                return;
+            }
+            _logStyle ??= new GUIStyle(EditorStyles.label) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            //좌우 여백 3씩, 스크롤바와의 간격 2
+            float width = Mathf.Max(1, position.width - GUI.skin.verticalScrollbar.fixedWidth - 8);
+            float textHeight = Mathf.Ceil(_logStyle.CalcHeight(new GUIContent(text), width));
+            var view = EditorGUILayout.GetControlRect(false, Mathf.Min(MaxLogHeight, textHeight));
             //Layout, Used 이벤트의 view는 실제 크기가 아님
             bool hasRect = Event.current.type != EventType.Layout && Event.current.type != EventType.Used;
-            float width = Mathf.Max(1, view.width - GUI.skin.verticalScrollbar.fixedWidth - 2);
-            float height = Mathf.Max(view.height, _logStyle.CalcHeight(new GUIContent(text), width));
+            float height = Mathf.Max(view.height, textHeight);
             if (hasRect)
             {
                 _logBottom = height - view.height;
@@ -374,9 +421,33 @@ namespace CWJ.UnityDevToolSetup
             }
             GUI.Box(view, GUIContent.none, EditorStyles.helpBox);
             _logScroll = GUI.BeginScrollView(view, _logScroll, new Rect(0, 0, width, height));
-            EditorGUI.SelectableLabel(new Rect(0, 0, width, height), text, _logStyle);
+            DrawLogText(new Rect(0, 0, width, height), text);
             GUI.EndScrollView();
             _isLogAtBottom = _logScroll.y >= _logBottom - 1;
+        }
+
+        /// <summary>
+        /// 포커스를 가진 SelectableLabel은 포커스를 받을 때 복사한 글자만 그려, 그 뒤에 추가된 줄의 자리가 빈칸이 됨
+        /// 줄이 추가되면 포커스를 잠깐 떼어 새 글자를 복사하게 함, 선택한 범위는 유지됨
+        /// </summary>
+        /// <param name="rect">글자 전체가 들어가는 영역</param>
+        /// <param name="text">로그 전체</param>
+        private void DrawLogText(Rect rect, string text)
+        {
+            int focus = GUIUtility.keyboardControl;
+            bool isOutdated = _drawnLogVersion != SetupLog.Version && _logFocus != 0 && _logFocus == focus;
+            _drawnLogVersion = SetupLog.Version;
+            if (isOutdated)
+            {
+                GUIUtility.keyboardControl = 0;
+            }
+            GUI.SetNextControlName(LogControl);
+            EditorGUI.SelectableLabel(rect, text, _logStyle);
+            if (isOutdated)
+            {
+                GUIUtility.keyboardControl = focus;
+            }
+            _logFocus = GUI.GetNameOfFocusedControl() == LogControl ? GUIUtility.keyboardControl : 0;
         }
 
         private void DrawAutoButton()
@@ -404,18 +475,66 @@ namespace CWJ.UnityDevToolSetup
             }
         }
 
-        private void DrawTip()
+        /// <summary>
+        /// 게이지와 한 줄 상식, Editor가 멈춘 동안에는 WaitOverlay.exe가 같은 자리에 같은 모양으로 그림
+        /// </summary>
+        /// <param name="hasBar">게이지를 표시할지 여부</param>
+        private void DrawWaitArea(bool hasBar)
         {
+            var bar = Rect.zero;
+            if (hasBar)
+            {
+                bar = EditorGUILayout.GetControlRect(false, BarHeight);
+                DrawBar(bar);
+            }
             if (WaitTips.Count == 0)
+            {
                 return;
+            }
 
             _tipStyle ??= new GUIStyle(EditorStyles.wordWrappedLabel) { alignment = TextAnchor.MiddleLeft };
-            using var row = new EditorGUILayout.HorizontalScope();
-            GUILayout.Label(WaitTips.Current, _tipStyle, GUILayout.MinHeight(34));
-            if (GUILayout.Button("Prev", GUILayout.Width(50), GUILayout.Height(34)))
+            var content = new GUIContent(WaitTips.Current);
+            float buttonsWidth = (TipButtonWidth + ButtonGap) * 2;
+            float textHeight = _tipStyle.CalcHeight(content, Mathf.Max(1, position.width - 6 - buttonsWidth));
+            var row = EditorGUILayout.GetControlRect(false, Mathf.Max(TipHeight, textHeight));
+            var tip = new Rect(row.x, row.y, row.width - buttonsWidth, row.height);
+            var prev = new Rect(tip.xMax + ButtonGap, row.y, TipButtonWidth, TipHeight);
+            var next = new Rect(prev.xMax + ButtonGap, row.y, TipButtonWidth, TipHeight);
+            GUI.Label(tip, content, _tipStyle);
+            if (GUI.Button(prev, "Prev"))
+            {
                 WaitTips.Move(-1);
-            if (GUILayout.Button("Next", GUILayout.Width(50), GUILayout.Height(34)))
+            }
+            if (GUI.Button(next, "Next"))
+            {
                 WaitTips.Move(1);
+            }
+            if (Event.current.type == EventType.Repaint)
+            {
+                WaitOverlay.SetArea(this, bar, tip, prev, next);
+            }
+        }
+
+        private void DrawBar(Rect rect)
+        {
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+            _barStyle ??= new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
+            bool isDark = EditorGUIUtility.isProSkin;
+            int step = AutoSetup.DisplayStep;
+            var fill = new Rect(rect.x, rect.y, rect.width * (step - 1f) / AutoSetup.StepCount, rect.height);
+            EditorGUI.DrawRect(rect, ToColor(WaitState.GetBarBack(isDark)));
+            EditorGUI.DrawRect(fill, ToColor(WaitState.GetBarFill(isDark)));
+            GUI.Label(rect, WaitState.GetBarText(step, AutoSetup.StepCount, AutoSetup.StartTicks), _barStyle);
+            WaitSpinner.Draw(new Rect(rect.x + WaitState.SpinnerMargin, rect.center.y - WaitState.SpinnerSize * 0.5f,
+                WaitState.SpinnerSize, WaitState.SpinnerSize), ToColor(WaitState.GetTextColor(isDark)));
+        }
+
+        private static Color ToColor(int rgb)
+        {
+            return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         }
 
         private void DrawActivationCode()
