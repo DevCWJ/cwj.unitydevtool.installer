@@ -10,7 +10,21 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 namespace CWJ.UnityDevToolSetup
 {
     /// <summary>
-    /// 자동 설치 중 Editor가 멈춰도 게이지와 한 줄 상식을 쓸 수 있게 WaitOverlay.exe에 상태를 넘김
+    /// WaitOverlay.exe가 겹쳐 그릴 자리, Installer 창 기준 좌표
+    /// 표시하지 않는 영역은 빈 Rect
+    /// </summary>
+    internal struct WaitArea
+    {
+        internal Rect Tip, Prev, Next, Bar, Log, Stop;
+        /// <summary>
+        /// Stop을 뺀 나머지에서 대기 커서를 막을 영역, 이 영역의 클릭은 창에 전달되지 않음
+        /// </summary>
+        internal Rect Content;
+        internal float LogHeight, LogScroll, LogScrollbarWidth;
+    }
+
+    /// <summary>
+    /// 자동 설치 중 Editor가 멈춰도 게이지, 한 줄 상식, 로그를 쓸 수 있게 WaitOverlay.exe에 상태를 넘김
     /// Windows가 아니거나 실행하지 못하면 Installer 창의 표시만 사용
     /// </summary>
     internal static class WaitOverlay
@@ -31,6 +45,7 @@ namespace CWJ.UnityDevToolSetup
         private static WaitState _state;
         private static string[] _sentTips;
         private static long _sentTipIndex;
+        private static string[] _sentLogRows;
 
         /// <summary>
         /// Editor가 멈추지 않았음을 알리고 상식 번호를 맞춤, update마다 호출할 것
@@ -78,11 +93,9 @@ namespace CWJ.UnityDevToolSetup
         /// 겹칠 자리를 알림, Repaint 이벤트에서만 호출할 것
         /// </summary>
         /// <param name="window">Installer 창</param>
-        /// <param name="bar">게이지 영역, 표시하지 않으면 빈 Rect</param>
-        /// <param name="tip">상식 문장 영역</param>
-        /// <param name="prev">Prev 버튼 영역</param>
-        /// <param name="next">Next 버튼 영역</param>
-        internal static void SetArea(EditorWindow window, Rect bar, Rect tip, Rect prev, Rect next)
+        /// <param name="area">겹칠 자리와 로그의 스크롤 상태</param>
+        /// <param name="logRows">줄바꿈된 로그의 행, 내용이 바뀌면 새 배열을 넘길 것</param>
+        internal static void SetArea(EditorWindow window, WaitArea area, string[] logRows)
         {
             if (_state == null)
             {
@@ -104,11 +117,61 @@ namespace CWJ.UnityDevToolSetup
             _state[WaitSlot.StartTicks] = AutoSetup.StartTicks;
             _state[WaitSlot.Step] = AutoSetup.DisplayStep;
             _state[WaitSlot.StepCount] = AutoSetup.StepCount;
-            SetRect(WaitSlot.Bar, bar, offset);
-            SetRect(WaitSlot.Tip, tip, offset);
-            SetRect(WaitSlot.Prev, prev, offset);
-            SetRect(WaitSlot.Next, next, offset);
+            SetRect(WaitSlot.Bar, area.Bar, offset);
+            SetRect(WaitSlot.Tip, area.Tip, offset);
+            SetRect(WaitSlot.Prev, area.Prev, offset);
+            SetRect(WaitSlot.Next, area.Next, offset);
+            SetRect(WaitSlot.Stop, area.Stop, offset);
+            SetRect(WaitSlot.Content, area.Content, offset);
+            SetRect(WaitSlot.Log, SendLogRows(logRows) ? area.Log : Rect.zero, offset);
+            _state[WaitSlot.LogHeight] = ToPixel(area.LogHeight);
+            _state[WaitSlot.LogScrollbarWidth] = ToPixel(area.LogScrollbarWidth);
+            //exe에서 옮긴 위치를 창이 아직 이어받지 않았으면 유지
+            if (_state[WaitSlot.IsLogScrolled] == 0)
+            {
+                _state[WaitSlot.LogScroll] = ToPixel(area.LogScroll);
+            }
             _state[WaitSlot.IsShown] = 1;
+        }
+
+        /// <summary>
+        /// Editor가 멈춘 동안 exe에서 옮긴 로그 스크롤 위치를 한 번만 꺼냄
+        /// </summary>
+        /// <param name="scroll">Installer 창 기준 스크롤 위치</param>
+        /// <param name="isAtBottom">맨 아래까지 내렸는지 여부</param>
+        /// <returns>옮기지 않았으면 false</returns>
+        internal static bool TryTakeLogScroll(out float scroll, out bool isAtBottom)
+        {
+            scroll = 0;
+            isAtBottom = false;
+            if (_state == null || _state[WaitSlot.IsLogScrolled] == 0)
+            {
+                return false;
+            }
+            _state[WaitSlot.IsLogScrolled] = 0;
+            scroll = _state[WaitSlot.LogScroll] * 1000f / Mathf.Max(1, _state[WaitSlot.ScalePermille]);
+            isAtBottom = _state[WaitSlot.IsLogAtBottom] != 0;
+            return true;
+        }
+
+        private static bool SendLogRows(string[] rows)
+        {
+            if (rows == null || rows == _sentLogRows)
+            {
+                return rows != null;
+            }
+            try
+            {
+                File.WriteAllText(Folder + "/" + WaitState.LogFileName, string.Join("\n", rows));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                //다음 Repaint에서 다시 씀
+                return false;
+            }
+            _sentLogRows = rows;
+            _state[WaitSlot.LogVersion]++;
+            return true;
         }
 
         /// <summary>
@@ -130,6 +193,7 @@ namespace CWJ.UnityDevToolSetup
             _state?.Dispose();
             _state = null;
             _sentTips = null;
+            _sentLogRows = null;
         }
 
         private static void Open()
@@ -245,6 +309,11 @@ namespace CWJ.UnityDevToolSetup
             }
             _state[WaitSlot.OverlayId] = process.Id;
             SessionState.SetBool(StartedKey, true);
+        }
+
+        private static int ToPixel(float value)
+        {
+            return Mathf.RoundToInt(value * EditorGUIUtility.pixelsPerPoint);
         }
 
         private static void SetRect(WaitSlot slot, Rect rect, Vector2 offset)

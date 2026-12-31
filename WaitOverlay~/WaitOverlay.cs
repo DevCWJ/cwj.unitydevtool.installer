@@ -12,10 +12,82 @@ using System.Windows.Forms;
 namespace CWJ.UnityDevToolSetup
 {
     /// <summary>
-    /// Unity main thread가 멈춘 동안 Installer 창의 게이지와 한 줄 상식 자리에 겹쳐 보이는 창
+    /// 눌러도 Unity의 포커스를 가져오지 않는 테두리 없는 창
+    /// </summary>
+    internal class PassiveForm : Form
+    {
+        protected PassiveForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            AutoScaleMode = AutoScaleMode.None;
+            ShowInTaskbar = false;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var value = base.CreateParams;
+                value.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW;
+                return value;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_MOUSEACTIVATE)
+            {
+                m.Result = (IntPtr)Native.MA_NOACTIVATE;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+    }
+
+    /// <summary>
+    /// 멈춘 창 위의 대기 커서를 막는 보이지 않는 창
+    /// 커서는 마우스 아래 창의 프로세스가 정하므로 Stop 버튼 자리만 뚫어 둠
+    /// </summary>
+    internal sealed class CursorShield : PassiveForm
+    {
+        private Rectangle _hole = new Rectangle(-1, -1, 0, 0);
+        private Size _size;
+
+        internal CursorShield()
+        {
+            //완전히 투명하면 마우스가 통과하므로 불투명도를 1/255로 둠
+            Opacity = 0.005;
+        }
+
+        /// <summary>
+        /// 마우스를 통과시킬 자리를 정함
+        /// </summary>
+        /// <param name="size">창 크기</param>
+        /// <param name="hole">창 왼쪽 위 기준 영역</param>
+        internal void SetHole(Size size, Rectangle hole)
+        {
+            if (_size == size && _hole == hole)
+            {
+                return;
+            }
+            _size = size;
+            _hole = hole;
+            var region = new Region(new Rectangle(Point.Empty, size));
+            region.Exclude(hole);
+            var old = Region;
+            Region = region;
+            if (old != null)
+            {
+                old.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Unity main thread가 멈춘 동안 Installer 창의 한 줄 상식, 게이지, 로그 자리에 겹쳐 보이는 창
     /// 멈췄는지는 WaitState의 heartbeat로 판단
     /// </summary>
-    internal sealed class WaitOverlay : Form
+    internal sealed class WaitOverlay : PassiveForm
     {
         private const int HiddenIntervalMs = 50;
         private const int ShownIntervalMs = 33;
@@ -26,6 +98,11 @@ namespace CWJ.UnityDevToolSetup
         private const double IdleExitSeconds = 30;
         private const double MaxShownSeconds = 600;
         private const int FontSize = 12;
+        //Unity ScrollView가 휠 한 칸에 움직이는 거리
+        private const int WheelStep = 60;
+        private const int WheelDelta = 120;
+        private const int ThumbWidth = 7;
+        private const int MinThumbHeight = 14;
 
         private readonly WaitState _state;
         private readonly Process _unity;
@@ -36,7 +113,11 @@ namespace CWJ.UnityDevToolSetup
         private Font _font;
         private string[] _tips = new string[0];
         private long _tipsVersion = -1;
-        private long _shownTip;
+        private string[] _logRows = new string[0];
+        private long _logVersion = -1;
+        private long _shownTip, _shownLogScroll;
+        private int _thumbGrab;
+        private readonly CursorShield _shield = new CursorShield();
         private bool _isShown;
         private double _shownAt, _stalledAt, _activeAt, _movedAt;
         private Rectangle _screenArea;
@@ -44,6 +125,9 @@ namespace CWJ.UnityDevToolSetup
 
         private bool IsDark { get { return _state[WaitSlot.IsDark] != 0; } }
         private bool HasBar { get { return _state[WaitSlot.Bar + 2] > 0; } }
+        private bool HasLog { get { return _state[WaitSlot.Log + 2] > 0; } }
+        private long MaxLogScroll { get { return Math.Max(0, _state[WaitSlot.LogHeight] - _state[WaitSlot.Log + 3]); } }
+        private long LogScroll { get { return Math.Min(MaxLogScroll, _state[WaitSlot.LogScroll]); } }
         private float PixelScale { get { return _state[WaitSlot.ScalePermille] / 1000f; } }
 
         [STAThread]
@@ -91,9 +175,6 @@ namespace CWJ.UnityDevToolSetup
             _state = state;
             _unity = unity;
             _directory = directory;
-            FormBorderStyle = FormBorderStyle.None;
-            AutoScaleMode = AutoScaleMode.None;
-            ShowInTaskbar = false;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
                 ControlStyles.Opaque, true);
             _timer.Interval = HiddenIntervalMs;
@@ -101,31 +182,12 @@ namespace CWJ.UnityDevToolSetup
             _timer.Start();
         }
 
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                var value = base.CreateParams;
-                value.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW;
-                return value;
-            }
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == Native.WM_MOUSEACTIVATE)
-            {
-                m.Result = (IntPtr)Native.MA_NOACTIVATE;
-                return;
-            }
-            base.WndProc(ref m);
-        }
-
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
             {
                 _timer.Dispose();
+                _shield.Dispose();
                 if (_font != null)
                 {
                     _font.Dispose();
@@ -163,7 +225,12 @@ namespace CWJ.UnityDevToolSetup
             bool canShow = isPlaced && !isMoving && (isStalled || _isShown && now - _stalledAt < HideDelaySeconds);
             if (canShow)
             {
-                ReadTips();
+                bool isTipsRead = ReadLines(WaitState.TipsFileName, WaitSlot.TipsVersion, ref _tipsVersion, ref _tips);
+                bool isLogRead = ReadLines(WaitState.LogFileName, WaitSlot.LogVersion, ref _logVersion, ref _logRows);
+                if (isTipsRead || isLogRead)
+                {
+                    Invalidate();
+                }
                 ShowAbove(root, area, now);
             }
             else if (_isShown)
@@ -210,11 +277,16 @@ namespace CWJ.UnityDevToolSetup
             {
                 return false;
             }
+            area = ToScreen(view, GetWindowArea());
+            return area.Width > 0 && area.Height > 0;
+        }
+
+        private static Rectangle ToScreen(IntPtr view, Rectangle rect)
+        {
             var origin = new Point();
             Native.ClientToScreen(view, ref origin);
-            area = GetWindowArea();
-            area.Offset(origin);
-            return area.Width > 0 && area.Height > 0;
+            rect.Offset(origin);
+            return rect;
         }
 
         private Rectangle GetRect(WaitSlot slot)
@@ -225,7 +297,11 @@ namespace CWJ.UnityDevToolSetup
         private Rectangle GetWindowArea()
         {
             var area = Rectangle.Union(GetRect(WaitSlot.Tip), GetRect(WaitSlot.Next));
-            return HasBar ? Rectangle.Union(area, GetRect(WaitSlot.Bar)) : area;
+            if (HasBar)
+            {
+                area = Rectangle.Union(area, GetRect(WaitSlot.Bar));
+            }
+            return HasLog ? Rectangle.Union(area, GetRect(WaitSlot.Log)) : area;
         }
 
         private Rectangle GetLocalRect(WaitSlot slot)
@@ -236,26 +312,37 @@ namespace CWJ.UnityDevToolSetup
             return rect;
         }
 
-        private void ReadTips()
+        /// <summary>
+        /// Unity가 새로 쓴 파일이면 다시 읽음
+        /// </summary>
+        /// <param name="fileName">상태 폴더 안의 파일 이름</param>
+        /// <param name="slot">파일을 쓸 때마다 증가하는 칸</param>
+        /// <param name="readVersion">마지막으로 읽은 버전</param>
+        /// <param name="lines">읽은 내용</param>
+        /// <returns>새로 읽었으면 true</returns>
+        private bool ReadLines(string fileName, WaitSlot slot, ref long readVersion, ref string[] lines)
         {
-            long version = _state[WaitSlot.TipsVersion];
-            if (version == _tipsVersion)
+            long version = _state[slot];
+            //아직 쓴 적이 없으면 이전 실행의 파일이 남아 있을 수 있음
+            if (version == readVersion || version == 0)
             {
-                return;
+                return false;
             }
             try
             {
-                using (var stream = new FileStream(Path.Combine(_directory, WaitState.TipsFileName), FileMode.Open,
+                using (var stream = new FileStream(Path.Combine(_directory, fileName), FileMode.Open,
                     FileAccess.Read, FileShare.ReadWrite))
                 using (var reader = new StreamReader(stream))
                 {
-                    _tips = reader.ReadToEnd().Split('\n');
+                    lines = reader.ReadToEnd().Split('\n');
                 }
-                _tipsVersion = version;
+                readVersion = version;
+                return true;
             }
             catch (IOException)
             {
                 //Unity가 쓰는 중이면 다음 tick에 다시 읽음
+                return false;
             }
         }
 
@@ -264,19 +351,20 @@ namespace CWJ.UnityDevToolSetup
             //응답 없는 창은 Windows가 같은 자리에 만든 대체 창으로 가려짐
             var ghost = Native.GhostWindowFromHungWindow(root);
             var target = ghost == IntPtr.Zero ? root : ghost;
-            if (!_isShown || Native.GetWindow(Handle, Native.GW_HWNDNEXT) != target || Bounds != area)
+            var content = GetRect(WaitSlot.Content);
+            if (content.Width > 0)
             {
-                var above = Native.GetWindow(target, Native.GW_HWNDPREV);
-                if (above == Handle)
-                {
-                    above = Native.GetWindow(Handle, Native.GW_HWNDPREV);
-                }
-                //topmost 창 뒤에 넣으면 이 창도 topmost가 될 수 있음
-                bool isTop = above == IntPtr.Zero ||
-                    (Native.GetWindowLong(above, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-                Native.SetWindowPos(Handle, isTop ? IntPtr.Zero : above, area.X, area.Y, area.Width, area.Height,
-                    Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_NOOWNERZORDER);
+                var stop = GetRect(WaitSlot.Stop);
+                stop.Offset(-content.X, -content.Y);
+                _shield.SetHole(content.Size, stop);
+                Native.PlaceAbove(_shield, target, ToScreen((IntPtr)_state[WaitSlot.ViewHandle], content));
+                target = _shield.Handle;
             }
+            else
+            {
+                Native.ShowWindow(_shield.Handle, Native.SW_HIDE);
+            }
+            Native.PlaceAbove(this, target, area);
             if (!_isShown)
             {
                 _isShown = true;
@@ -291,7 +379,7 @@ namespace CWJ.UnityDevToolSetup
             {
                 Invalidate(GetLocalRect(WaitSlot.Bar));
             }
-            if (_shownTip != _state[WaitSlot.TipIndex])
+            if (_shownTip != _state[WaitSlot.TipIndex] || _shownLogScroll != LogScroll)
             {
                 Invalidate();
             }
@@ -303,6 +391,7 @@ namespace CWJ.UnityDevToolSetup
             _hovered = _pressed = WaitSlot.Layout;
             _timer.Interval = HiddenIntervalMs;
             Native.ShowWindow(Handle, Native.SW_HIDE);
+            Native.ShowWindow(_shield.Handle, Native.SW_HIDE);
         }
 
         private void PrepareResources()
@@ -361,6 +450,10 @@ namespace CWJ.UnityDevToolSetup
                 }
                 DrawButton(g, WaitSlot.Prev, "Prev");
                 DrawButton(g, WaitSlot.Next, "Next");
+                if (HasLog && e.ClipRectangle.IntersectsWith(GetLocalRect(WaitSlot.Log)))
+                {
+                    DrawLog(g, text);
+                }
             }
         }
 
@@ -387,6 +480,125 @@ namespace CWJ.UnityDevToolSetup
             g.ResetTransform();
         }
 
+        private void DrawLog(Graphics g, Brush text)
+        {
+            var view = GetLocalRect(WaitSlot.Log);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = CreateRoundRect(view, Math.Max(2, (int)Math.Round(6 * PixelScale))))
+            using (var border = new Pen(ToColor(WaitState.GetLogBorder(IsDark))))
+            using (var brush = new SolidBrush(ToColor(WaitState.GetLogBack(IsDark))))
+            {
+                g.FillPath(brush, path);
+                g.DrawPath(border, path);
+            }
+
+            _shownLogScroll = LogScroll;
+            //EditorStyles.label의 padding
+            float paddingX = 2 * PixelScale;
+            float paddingY = PixelScale;
+            float rowHeight = (_state[WaitSlot.LogHeight] - paddingY * 2) / _logRows.Length;
+            float width = view.Width - paddingX * 2 - _state[WaitSlot.LogScrollbarWidth];
+            g.SetClip(view, CombineMode.Intersect);
+            using (var format = new StringFormat(StringFormat.GenericTypographic))
+            {
+                format.LineAlignment = StringAlignment.Center;
+                //LineLimit이 있으면 글꼴 높이보다 낮은 행이 그려지지 않음
+                format.FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip;
+                for (int i = 0; i < _logRows.Length; i++)
+                {
+                    float y = view.Y + paddingY + rowHeight * i - _shownLogScroll;
+                    if (y + rowHeight > view.Y && y < view.Bottom)
+                    {
+                        DrawLogRow(g, _logRows[i], text, new RectangleF(view.X + paddingX, y, width, rowHeight), format);
+                    }
+                }
+            }
+            g.ResetClip();
+
+            var thumb = GetLogThumb();
+            if (thumb.Height > 0)
+            {
+                using (var path = CreateRoundRect(thumb, thumb.Width - 1))
+                using (var brush = new SolidBrush(ToColor(WaitState.GetScrollThumb(IsDark, _hovered == WaitSlot.Log))))
+                {
+                    g.FillPath(brush, path);
+                }
+            }
+            g.SmoothingMode = SmoothingMode.None;
+        }
+
+        /// <summary>
+        /// 글꼴이 달라 폭을 넘는 행은 다시 줄바꿈하지 않고 가로로 줄여 창과 행 수를 맞춤
+        /// </summary>
+        /// <param name="g">그릴 대상</param>
+        /// <param name="row">한 행의 글자</param>
+        /// <param name="brush">글자색</param>
+        /// <param name="rect">행의 자리</param>
+        /// <param name="format">줄바꿈하지 않는 형식</param>
+        private void DrawLogRow(Graphics g, string row, Brush brush, RectangleF rect, StringFormat format)
+        {
+            float width = g.MeasureString(row, _font, PointF.Empty, format).Width;
+            float scale = Math.Min(1f, rect.Width / Math.Max(1f, width));
+            var saved = g.Transform;
+            g.TranslateTransform(rect.X, rect.Y);
+            g.ScaleTransform(scale, 1f);
+            g.DrawString(row, _font, brush, new RectangleF(0, 0, rect.Width / scale, rect.Height), format);
+            g.Transform = saved;
+            saved.Dispose();
+        }
+
+        private Rectangle GetLogScrollbar()
+        {
+            var view = GetLocalRect(WaitSlot.Log);
+            int width = (int)_state[WaitSlot.LogScrollbarWidth];
+            return HasLog && MaxLogScroll > 0 ? new Rectangle(view.Right - width, view.Y, width, view.Height) : Rectangle.Empty;
+        }
+
+        /// <summary>
+        /// 로그 스크롤바의 손잡이 자리
+        /// </summary>
+        /// <returns>스크롤할 것이 없으면 빈 영역</returns>
+        private Rectangle GetLogThumb()
+        {
+            var bar = GetLogScrollbar();
+            if (bar.IsEmpty)
+            {
+                return bar;
+            }
+            int margin = (int)Math.Round(PixelScale);
+            bar.Inflate(0, -margin);
+            int width = (int)Math.Round(ThumbWidth * PixelScale);
+            int height = Math.Max((int)(MinThumbHeight * PixelScale), (int)(bar.Height * (long)bar.Height / _state[WaitSlot.LogHeight]));
+            int y = bar.Y + (int)((bar.Height - height) * LogScroll / MaxLogScroll);
+            return new Rectangle(bar.X + (bar.Width - width) / 2, y, width, height);
+        }
+
+        private void SetLogScroll(long scroll)
+        {
+            scroll = Math.Max(0, Math.Min(MaxLogScroll, scroll));
+            if (scroll == _state[WaitSlot.LogScroll])
+            {
+                return;
+            }
+            _state[WaitSlot.LogScroll] = scroll;
+            _state[WaitSlot.IsLogAtBottom] = scroll == MaxLogScroll ? 1 : 0;
+            _state[WaitSlot.IsLogScrolled] = 1;
+            Invalidate();
+        }
+
+        private static GraphicsPath CreateRoundRect(Rectangle rect, int diameter)
+        {
+            var path = new GraphicsPath();
+            int right = rect.Right - 1 - diameter;
+            int bottom = rect.Bottom - 1 - diameter;
+            path.AddArc(rect.X, rect.Y, diameter, diameter, 180, 90);
+            path.AddArc(right, rect.Y, diameter, diameter, 270, 90);
+            path.AddArc(right, bottom, diameter, diameter, 0, 90);
+            path.AddArc(rect.X, bottom, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         private void DrawButton(Graphics g, WaitSlot slot, string label)
         {
             bool isDark = IsDark;
@@ -403,19 +615,12 @@ namespace CWJ.UnityDevToolSetup
             }
 
             var rect = GetLocalRect(slot);
-            int radius = Math.Max(2, (int)Math.Round(6 * PixelScale));
+            int diameter = Math.Max(2, (int)Math.Round(6 * PixelScale));
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = new GraphicsPath())
+            using (var path = CreateRoundRect(rect, diameter))
             using (var border = new Pen(ToColor(isDark ? 0x2A2A2A : 0xA8A8A8)))
             using (var brush = new SolidBrush(ToColor(back)))
             {
-                int right = rect.Right - 1 - radius;
-                int bottom = rect.Bottom - 1 - radius;
-                path.AddArc(rect.X, rect.Y, radius, radius, 180, 90);
-                path.AddArc(right, rect.Y, radius, radius, 270, 90);
-                path.AddArc(right, bottom, radius, radius, 0, 90);
-                path.AddArc(rect.X, bottom, radius, radius, 90, 90);
-                path.CloseFigure();
                 g.FillPath(brush, path);
                 g.DrawPath(border, path);
                 g.SmoothingMode = SmoothingMode.None;
@@ -443,8 +648,17 @@ namespace CWJ.UnityDevToolSetup
             return Color.FromArgb(255, Color.FromArgb(rgb));
         }
 
+        /// <summary>
+        /// 마우스가 가리키는 버튼, 로그 스크롤바의 손잡이는 WaitSlot.Log
+        /// </summary>
+        /// <param name="point">이 창 기준 좌표</param>
+        /// <returns>없으면 WaitSlot.Layout</returns>
         private WaitSlot FindButton(Point point)
         {
+            if (GetLogThumb().Contains(point))
+            {
+                return WaitSlot.Log;
+            }
             if (GetLocalRect(WaitSlot.Prev).Contains(point))
             {
                 return WaitSlot.Prev;
@@ -463,7 +677,26 @@ namespace CWJ.UnityDevToolSetup
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            SetHovered(FindButton(e.Location));
+            if (_pressed != WaitSlot.Log)
+            {
+                SetHovered(FindButton(e.Location));
+                return;
+            }
+            var bar = GetLogScrollbar();
+            int margin = (int)Math.Round(PixelScale);
+            int range = bar.Height - margin * 2 - GetLogThumb().Height;
+            if (range > 0)
+            {
+                SetLogScroll((e.Y - _thumbGrab - bar.Y - margin) * MaxLogScroll / range);
+            }
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (HasLog && GetLocalRect(WaitSlot.Log).Contains(e.Location))
+            {
+                SetLogScroll(LogScroll - (long)Math.Round(e.Delta * WheelStep * PixelScale / WheelDelta));
+            }
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -476,6 +709,13 @@ namespace CWJ.UnityDevToolSetup
             if (e.Button == MouseButtons.Left)
             {
                 _hovered = _pressed = FindButton(e.Location);
+                var thumb = GetLogThumb();
+                _thumbGrab = e.Y - thumb.Y;
+                if (_pressed == WaitSlot.Layout && GetLogScrollbar().Contains(e.Location))
+                {
+                    int page = GetLocalRect(WaitSlot.Log).Height;
+                    SetLogScroll(LogScroll + (e.Y < thumb.Y ? -page : page));
+                }
                 Invalidate();
             }
         }
@@ -488,68 +728,93 @@ namespace CWJ.UnityDevToolSetup
             }
             var pressed = _pressed;
             _pressed = WaitSlot.Layout;
-            if (pressed != WaitSlot.Layout && pressed == FindButton(e.Location) && _tips.Length > 0)
+            bool isTipButton = pressed == WaitSlot.Prev || pressed == WaitSlot.Next;
+            if (isTipButton && pressed == FindButton(e.Location) && _tips.Length > 0)
             {
                 int offset = pressed == WaitSlot.Next ? 1 : -1;
                 _state[WaitSlot.TipIndex] = (_state[WaitSlot.TipIndex] + offset + _tips.Length) % _tips.Length;
             }
             Invalidate();
         }
+    }
 
-        private static class Native
+    internal static class Native
+    {
+        internal static readonly IntPtr PerMonitorAwareV2 = (IntPtr)(-4);
+        internal const int WS_EX_TOPMOST = 0x8;
+        internal const int WS_EX_TOOLWINDOW = 0x80;
+        internal const int WS_EX_NOACTIVATE = 0x8000000;
+        internal const int WM_MOUSEACTIVATE = 0x21;
+        internal const int MA_NOACTIVATE = 3;
+        internal const int GWL_EXSTYLE = -20;
+        internal const uint GA_ROOT = 2;
+        internal const uint GW_HWNDNEXT = 2;
+        internal const uint GW_HWNDPREV = 3;
+        internal const int DWMWA_CLOAKED = 14;
+        internal const uint SWP_NOACTIVATE = 0x10;
+        internal const uint SWP_SHOWWINDOW = 0x40;
+        internal const uint SWP_NOOWNERZORDER = 0x200;
+        internal const int SW_HIDE = 0;
+
+        /// <summary>
+        /// 다른 프로세스의 창 바로 위에 활성화하지 않고 표시
+        /// </summary>
+        /// <param name="form">표시할 창</param>
+        /// <param name="target">바로 아래에 둘 창</param>
+        /// <param name="area">화면 pixel 좌표</param>
+        internal static void PlaceAbove(Form form, IntPtr target, Rectangle area)
         {
-            internal static readonly IntPtr PerMonitorAwareV2 = (IntPtr)(-4);
-            internal const int WS_EX_TOPMOST = 0x8;
-            internal const int WS_EX_TOOLWINDOW = 0x80;
-            internal const int WS_EX_NOACTIVATE = 0x8000000;
-            internal const int WM_MOUSEACTIVATE = 0x21;
-            internal const int MA_NOACTIVATE = 3;
-            internal const int GWL_EXSTYLE = -20;
-            internal const uint GA_ROOT = 2;
-            internal const uint GW_HWNDNEXT = 2;
-            internal const uint GW_HWNDPREV = 3;
-            internal const int DWMWA_CLOAKED = 14;
-            internal const uint SWP_NOACTIVATE = 0x10;
-            internal const uint SWP_SHOWWINDOW = 0x40;
-            internal const uint SWP_NOOWNERZORDER = 0x200;
-            internal const int SW_HIDE = 0;
-
-            [DllImport("user32.dll")]
-            internal static extern bool SetProcessDpiAwarenessContext(IntPtr context);
-
-            [DllImport("user32.dll")]
-            internal static extern IntPtr GetAncestor(IntPtr window, uint flags);
-
-            [DllImport("user32.dll")]
-            internal static extern IntPtr GetWindow(IntPtr window, uint command);
-
-            [DllImport("user32.dll")]
-            internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-
-            [DllImport("user32.dll")]
-            internal static extern bool IsWindowVisible(IntPtr window);
-
-            [DllImport("user32.dll")]
-            internal static extern bool IsIconic(IntPtr window);
-
-            [DllImport("user32.dll")]
-            internal static extern bool ClientToScreen(IntPtr window, ref Point point);
-
-            [DllImport("user32.dll")]
-            internal static extern int GetWindowLong(IntPtr window, int index);
-
-            [DllImport("user32.dll")]
-            internal static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
-
-            [DllImport("user32.dll")]
-            internal static extern bool ShowWindow(IntPtr window, int command);
-
-            //문서에 없지만 Windows Vista부터 user32가 export함
-            [DllImport("user32.dll")]
-            internal static extern IntPtr GhostWindowFromHungWindow(IntPtr window);
-
-            [DllImport("dwmapi.dll")]
-            internal static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+            var window = form.Handle;
+            if (IsWindowVisible(window) && GetWindow(window, GW_HWNDNEXT) == target && form.Bounds == area)
+            {
+                return;
+            }
+            var above = GetWindow(target, GW_HWNDPREV);
+            if (above == window)
+            {
+                above = GetWindow(window, GW_HWNDPREV);
+            }
+            //topmost 창 뒤에 넣으면 이 창도 topmost가 될 수 있음
+            bool isTop = above == IntPtr.Zero || (GetWindowLong(above, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+            SetWindowPos(window, isTop ? IntPtr.Zero : above, area.X, area.Y, area.Width, area.Height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
         }
+
+        [DllImport("user32.dll")]
+        internal static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetAncestor(IntPtr window, uint flags);
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetWindow(IntPtr window, uint command);
+
+        [DllImport("user32.dll")]
+        internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        [DllImport("user32.dll")]
+        internal static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll")]
+        internal static extern bool IsIconic(IntPtr window);
+
+        [DllImport("user32.dll")]
+        internal static extern bool ClientToScreen(IntPtr window, ref Point point);
+
+        [DllImport("user32.dll")]
+        internal static extern int GetWindowLong(IntPtr window, int index);
+
+        [DllImport("user32.dll")]
+        internal static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+        [DllImport("user32.dll")]
+        internal static extern bool ShowWindow(IntPtr window, int command);
+
+        //문서에 없지만 Windows Vista부터 user32가 export함
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GhostWindowFromHungWindow(IntPtr window);
+
+        [DllImport("dwmapi.dll")]
+        internal static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
     }
 }

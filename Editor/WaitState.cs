@@ -7,6 +7,7 @@ namespace CWJ.UnityDevToolSetup
     /// <summary>
     /// WaitState 파일의 칸, 순서를 바꾸면 WaitState.LayoutVersion도 올릴 것
     /// 영역은 X, Y, Width, Height 네 칸을 쓰며 Installer 창이 그려지는 HWND 기준 pixel
+    /// Log로 시작하는 길이도 pixel, IsLogScrolled는 exe가 켜고 창이 스크롤 위치를 이어받으면 끔
     /// </summary>
     internal enum WaitSlot
     {
@@ -24,11 +25,20 @@ namespace CWJ.UnityDevToolSetup
         StepCount,
         TipIndex,
         TipsVersion,
+        LogVersion,
+        LogHeight,
+        LogScroll,
+        LogScrollbarWidth,
+        IsLogScrolled,
+        IsLogAtBottom,
         Bar,
         Tip = Bar + 4,
         Prev = Tip + 4,
         Next = Prev + 4,
-        End = Next + 4,
+        Log = Next + 4,
+        Stop = Log + 4,
+        Content = Stop + 4,
+        End = Content + 4,
     }
 
     /// <summary>
@@ -40,10 +50,12 @@ namespace CWJ.UnityDevToolSetup
     {
         internal const string FileName = "wait.state";
         internal const string TipsFileName = "tips.txt";
+        //창에서 줄바꿈된 모양 그대로 한 행씩
+        internal const string LogFileName = "log.txt";
         internal const int SpinnerSize = 14;
         internal const int SpinnerMargin = 6;
         internal const float SpinSeconds = 1f;
-        private const long LayoutVersion = 1;
+        private const long LayoutVersion = 2;
         private const int SlotSize = sizeof(long);
 
         private readonly MemoryMappedFile _file;
@@ -151,6 +163,26 @@ namespace CWJ.UnityDevToolSetup
         internal static int GetTextColor(bool isDark)
         {
             return isDark ? 0xD2D2D2 : 0x090909;
+        }
+
+        //EditorStyles.helpBox와 스크롤바의 색
+        internal static int GetLogBack(bool isDark)
+        {
+            return isDark ? 0x404040 : 0xCFCFCF;
+        }
+
+        internal static int GetLogBorder(bool isDark)
+        {
+            return isDark ? 0x232323 : 0xA9A9A9;
+        }
+
+        internal static int GetScrollThumb(bool isDark, bool isHovered)
+        {
+            if (isHovered)
+            {
+                return isDark ? 0x686868 : 0x8E8E8E;
+            }
+            return isDark ? 0x5F5F5F : 0x9A9A9A;
         }
     }
 }

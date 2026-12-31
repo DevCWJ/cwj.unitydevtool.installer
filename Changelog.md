@@ -1,6 +1,17 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.7 <commit> (26.12.31_11:24:39)
+## v1.0.14-alpha.8 <commit> (26.12.31_18:54:30)
+### Added
+ - Editor가 멈춘 동안에도 로그를 마우스 휠과 스크롤바로 스크롤하는 기능 추가, 스크롤 위치는 창에 이어짐 (WaitOverlay, Windows)
+### Changed
+ - 한 줄 상식을 진행 게이지 위로 위치 변경 (SetupWindow)
+ - 로그 영역의 최대 높이를 두 줄만큼 줄여 아래 설치 항목이 더 보이게 변경 (SetupWindow)
+ - 자동 설치 중 Editor가 멈춘 동안 대기 커서를 Stop 버튼 위에서만 표시하도록 변경 (WaitOverlay, Windows)
+### Fixed
+ - 자동 설치를 중단한 뒤 Editor가 멈추면 이전 진행 표시가 창에 겹쳐 보일 수 있던 문제 수정 (SetupWindow)
+ - 컴파일 뒤 위로 올려 읽던 로그가 맨 아래로 내려가던 문제 수정 (SetupWindow)
+
+## v1.0.14-alpha.7 <bd08ba7> (26.12.31_11:24:39)
 ### Added
  - Auto Install에 6. TMP Essential Resources 단계 추가, 없을 때만 가져오고 실패해도 설치를 계속 진행 (TmpEssentials)
 ### Changed

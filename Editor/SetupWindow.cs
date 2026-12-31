@@ -24,12 +24,18 @@ namespace CWJ.UnityDevToolSetup
         private double _nextTick;
         private Vector2 _logScroll;
         private float _logBottom;
-        [NonSerialized] private bool _isLogAtBottom = true;
+        //domain reload로 멈춘 동안 WaitOverlay.exe에서 올려 둔 위치를 유지하도록 직렬화함
+        private bool _isLogAtBottom = true;
         [NonSerialized] private int _logVersion;
         private const string LogControl = "CWJ.UnityDevToolSetup.Log";
         [NonSerialized] private int _logFocus;
         [NonSerialized] private int _drawnLogVersion;
-        private const float MaxLogHeight = 120f;
+        [NonSerialized] private string[] _logRows;
+        [NonSerialized] private int _logRowsVersion;
+        [NonSerialized] private float _logRowsWidth;
+        [NonSerialized] private WaitArea _waitArea;
+        //로그 6줄
+        private const float MaxLogHeight = 90f;
         private const float BarHeight = 22f;
         private const float TipHeight = 34f;
         private const float TipButtonWidth = 50f;
@@ -148,6 +154,12 @@ namespace CWJ.UnityDevToolSetup
             }
             if (WaitOverlay.Tick())
             {
+                Repaint();
+            }
+            if (WaitOverlay.TryTakeLogScroll(out float logScroll, out bool isLogAtBottom))
+            {
+                _logScroll.y = logScroll;
+                _isLogAtBottom = isLogAtBottom;
                 Repaint();
             }
             Spin();
@@ -338,6 +350,7 @@ namespace CWJ.UnityDevToolSetup
             GUILayout.Space(4);
             string guide = GetGuide(out var type);
             EditorGUILayout.HelpBox(guide, type);
+            _waitArea = default;
             if (AutoSetup.IsRunning || _isToolInstalled)
             {
                 DrawWaitArea(AutoSetup.IsRunning);
@@ -349,6 +362,32 @@ namespace CWJ.UnityDevToolSetup
             DrawLog();
             DrawAutoButton();
             GUILayout.Space(6);
+            if (Event.current.type == EventType.Repaint)
+            {
+                SendWaitArea();
+            }
+        }
+
+        /// <summary>
+        /// 이번에 그린 자리를 WaitOverlay.exe에 알림
+        /// </summary>
+        private void SendWaitArea()
+        {
+            if (_waitArea.Tip.height <= 0)
+            {
+                WaitOverlay.Hide();
+                return;
+            }
+            if (AutoSetup.IsWaitingForCode)
+            {
+                //게이지와 로그 사이의 코드 입력 칸을 가리지 않음
+                _waitArea.Log = Rect.zero;
+            }
+            else if (AutoSetup.IsRunning)
+            {
+                _waitArea.Content = new Rect(0, 0, position.width, position.height);
+            }
+            WaitOverlay.SetArea(this, _waitArea, _logRows);
         }
 
         /// <summary>
@@ -426,6 +465,58 @@ namespace CWJ.UnityDevToolSetup
             DrawLogText(new Rect(0, 0, width, height), text);
             GUI.EndScrollView();
             _isLogAtBottom = _logScroll.y >= _logBottom - 1;
+            if (Event.current.type == EventType.Repaint)
+            {
+                RefreshLogRows(text, width);
+                _waitArea.Log = view;
+                _waitArea.LogHeight = height;
+                _waitArea.LogScroll = _logScroll.y;
+                _waitArea.LogScrollbarWidth = GUI.skin.verticalScrollbar.fixedWidth;
+            }
+        }
+
+        /// <summary>
+        /// WaitOverlay.exe는 글꼴이 달라 줄바꿈 위치가 어긋나므로 이 창에서 줄바꿈된 행을 구해 넘김
+        /// </summary>
+        /// <param name="text">로그 전체</param>
+        /// <param name="width">글자가 들어가는 폭</param>
+        private void RefreshLogRows(string text, float width)
+        {
+            if (_logRows != null && _logRowsVersion == SetupLog.Version && _logRowsWidth == width)
+            {
+                return;
+            }
+            _logRowsVersion = SetupLog.Version;
+            _logRowsWidth = width;
+            var rows = new List<string>();
+            float rowHeight = _logStyle.CalcHeight(new GUIContent("가"), width) - _logStyle.padding.vertical;
+            foreach (string line in text.Split('\n'))
+            {
+                AddLogRows(rows, line, width, rowHeight);
+            }
+            _logRows = rows.ToArray();
+        }
+
+        private void AddLogRows(List<string> rows, string line, float width, float rowHeight)
+        {
+            var content = new GUIContent(line);
+            float fullHeight = _logStyle.CalcHeight(content, width);
+            float height = fullHeight - _logStyle.padding.vertical;
+            int count = Mathf.RoundToInt(height / rowHeight);
+            int start = 0;
+            for (int i = 1; i < count; i++)
+            {
+                //행의 왼쪽 끝을 누른 것으로 보고 그 행의 첫 글자를 찾음
+                var rowStart = new Vector2(0, _logStyle.padding.top + height * (i + 0.5f) / count);
+                int end = _logStyle.GetCursorStringIndex(new Rect(0, 0, width, fullHeight), content, rowStart);
+                if (end <= start || end >= line.Length)
+                {
+                    break;
+                }
+                rows.Add(line.Substring(start, end - start));
+                start = end;
+            }
+            rows.Add(line.Substring(start));
         }
 
         /// <summary>
@@ -461,6 +552,10 @@ namespace CWJ.UnityDevToolSetup
                     AutoSetup.Stop();
                     GUIUtility.ExitGUI();
                 }
+                if (Event.current.type == EventType.Repaint)
+                {
+                    _waitArea.Stop = GUILayoutUtility.GetLastRect();
+                }
                 return;
             }
             using var disabled = new EditorGUI.DisabledScope(_error != null || IsAllDone ||
@@ -478,22 +573,24 @@ namespace CWJ.UnityDevToolSetup
         }
 
         /// <summary>
-        /// 게이지와 한 줄 상식, Editor가 멈춘 동안에는 WaitOverlay.exe가 같은 자리에 같은 모양으로 그림
+        /// 한 줄 상식과 게이지, Editor가 멈춘 동안에는 WaitOverlay.exe가 로그까지 같은 자리에 같은 모양으로 그림
         /// </summary>
         /// <param name="hasBar">게이지를 표시할지 여부</param>
         private void DrawWaitArea(bool hasBar)
         {
-            var bar = Rect.zero;
+            if (WaitTips.Count > 0)
+            {
+                DrawTip();
+            }
             if (hasBar)
             {
-                bar = EditorGUILayout.GetControlRect(false, BarHeight);
-                DrawBar(bar);
+                _waitArea.Bar = EditorGUILayout.GetControlRect(false, BarHeight);
+                DrawBar(_waitArea.Bar);
             }
-            if (WaitTips.Count == 0)
-            {
-                return;
-            }
+        }
 
+        private void DrawTip()
+        {
             _tipStyle ??= new GUIStyle(EditorStyles.wordWrappedLabel) { alignment = TextAnchor.MiddleLeft };
             var content = new GUIContent(WaitTips.Current);
             float buttonsWidth = (TipButtonWidth + ButtonGap) * 2;
@@ -511,10 +608,9 @@ namespace CWJ.UnityDevToolSetup
             {
                 WaitTips.Move(1);
             }
-            if (Event.current.type == EventType.Repaint)
-            {
-                WaitOverlay.SetArea(this, bar, tip, prev, next);
-            }
+            _waitArea.Tip = tip;
+            _waitArea.Prev = prev;
+            _waitArea.Next = next;
         }
 
         private void DrawBar(Rect rect)
