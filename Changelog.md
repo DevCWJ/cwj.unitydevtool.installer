@@ -1,6 +1,14 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.6 <commit> (26.12.31_10:45:40)
+## v1.0.14-alpha.7 <commit> (26.12.31_11:24:39)
+### Added
+ - Auto Install에 6. TMP Essential Resources 단계 추가, 없을 때만 가져오고 실패해도 설치를 계속 진행 (TmpEssentials)
+### Changed
+ - UnityDevTool 설치를 7번 단계로 변경 (AutoSetup)
+### Removed
+ - CWJ/Package/Prepare UnityDevTool Dependencies 메뉴 제거, Auto Install 사용
+
+## v1.0.14-alpha.6 <0427324> (26.12.31_10:45:40)
 ### Added
  - Editor가 컴파일이나 Import로 멈춘 동안에도 진행 게이지와 경과 시간이 움직이고 한 줄 상식의 Prev, Next를 누를 수 있는 표시 추가 (WaitOverlay, Windows)
  - 진행 게이지 안에 원형 회전 표시 추가, LitMotion이 설치되면 LitMotion으로 회전 (WaitSpinner)

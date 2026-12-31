@@ -20,7 +20,8 @@ namespace CWJ.UnityDevToolSetup
         Root = 3,
         Packages = 4,
         InputDefine = 5,
-        Tool = 6,
+        TmpEssentials = 6,
+        Tool = 7,
     }
 
     /// <summary>
@@ -30,7 +31,7 @@ namespace CWJ.UnityDevToolSetup
     [InitializeOnLoad]
     internal static class AutoSetup
     {
-        internal const int StepCount = 6;
+        internal const int StepCount = 7;
         private const string RunningKey = "CWJ.UnityDevToolSetup.AutoSetup";
         private const string StepKey = RunningKey + ".Step";
         private const string AttemptKey = RunningKey + ".Attempted.";
@@ -103,7 +104,8 @@ namespace CWJ.UnityDevToolSetup
             SetupStep.Root => "3. Root",
             SetupStep.Packages => "4. Required Packages",
             SetupStep.InputDefine => "5. Input Define",
-            SetupStep.Tool => "6. UnityDevTool",
+            SetupStep.TmpEssentials => "6. TMP Essential Resources",
+            SetupStep.Tool => "7. UnityDevTool",
             _ => "",
         };
 
@@ -151,7 +153,11 @@ namespace CWJ.UnityDevToolSetup
                 return SetupStep.Packages;
             if (inputRows.Any(row => row.IsNeeded || row.BlockReason != null))
                 return SetupStep.InputDefine;
-            return isToolInstalled ? SetupStep.None : SetupStep.Tool;
+            if (isToolInstalled)
+                return SetupStep.None;
+            //TMP는 가져오지 못해도 설치를 막지 않으므로 한 번 시도했으면 건너뜀
+            bool needsTmp = TmpEssentials.IsImporting || !TmpEssentials.IsReady;
+            return needsTmp && !IsAttempted(SetupStep.TmpEssentials) ? SetupStep.TmpEssentials : SetupStep.Tool;
         }
 
         /// <summary>
@@ -297,7 +303,8 @@ namespace CWJ.UnityDevToolSetup
 
             var previous = CurrentStep;
             var step = FindNextStep(catalog, apiRows, InputDefinePlan.Read(), EditorCacheSetup.IsReady(cacheDirectory));
-            if (previous != SetupStep.None && (step == SetupStep.None || step > previous))
+            bool isSkipped = previous == SetupStep.TmpEssentials && !TmpEssentials.IsReady;
+            if (previous != SetupStep.None && !isSkipped && (step == SetupStep.None || step > previous))
             {
                 SetupLog.Add(GetTitle(previous) + " 완료");
             }
@@ -309,7 +316,7 @@ namespace CWJ.UnityDevToolSetup
             }
 
             SessionState.SetInt(StepKey, (int)step);
-            if (SessionState.GetBool(AttemptKey + (int)step, false))
+            if (IsAttempted(step))
             {
                 FailIncomplete(step, catalog);
                 return;
@@ -342,6 +349,9 @@ namespace CWJ.UnityDevToolSetup
                         FailSettings(report);
                     }
                     break;
+                case SetupStep.TmpEssentials:
+                    await ImportTmp();
+                    break;
                 case SetupStep.Tool:
                     await InstallTool(catalog, rootPath);
                     break;
@@ -350,6 +360,8 @@ namespace CWJ.UnityDevToolSetup
 
         //실행한 단계가 domain reload 뒤에도 미완료일 때 같은 작업을 반복하지 않게 함
         private static void MarkAttempted(SetupStep step) => SessionState.SetBool(AttemptKey + (int)step, true);
+
+        private static bool IsAttempted(SetupStep step) => SessionState.GetBool(AttemptKey + (int)step, false);
 
         private static async Task CheckGit(SetupCatalog catalog)
         {
@@ -400,6 +412,29 @@ namespace CWJ.UnityDevToolSetup
                 cacheDirectory = EditorCacheSetup.GetDirectory(rootPath, RootFolder.FindExistingCache());
             }
             EditorCacheSetup.Ensure(cacheDirectory);
+        }
+
+        /// <summary>
+        /// 실패하면 원인만 로그에 남기고 다음 단계로 넘어감
+        /// domain reload로 끊기면 다시 요청하지 않고 결과만 기다림
+        /// </summary>
+        private static async Task ImportTmp()
+        {
+            string error = null;
+            if (TmpEssentials.IsImporting || TmpEssentials.TryImport(out error))
+            {
+                //Stop을 눌러도 이미 요청한 Import는 끝까지 확인함
+                while (GetWaitReason() != null || !TmpEssentials.TryFinish(out error))
+                {
+                    await Task.Delay(PollMs);
+                }
+            }
+            MarkAttempted(SetupStep.TmpEssentials);
+            if (error != null)
+            {
+                SetupLog.AddError(error);
+                SetupLog.Add("TMP Essential Resources 없이 계속 진행합니다.");
+            }
         }
 
         private static async Task InstallTool(SetupCatalog catalog, string rootPath)

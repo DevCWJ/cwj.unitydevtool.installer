@@ -5,20 +5,15 @@ using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.Requests;
 using UnityEngine;
-using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace CWJ.UnityDevToolSetup
 {
     [InitializeOnLoad]
     internal static class ProjectPreparation
     {
-        private const string MenuPath = "CWJ/Package/Prepare UnityDevTool Dependencies";
         private const string StateKey = "CWJ.UnityDevToolSetup.Preparation";
         private const string AttemptKey = StateKey + ".Attempted";
-        private const string ImportKey = StateKey + ".ImportDeadline";
         private const string Marker = "Library/CWJ.UnityDevToolSetup/AutomaticPreparation";
-        private const string TmpSettingsGuid = "3f5b5dff67a942289a9defa416b206f3";
-        private const string TmpFontGuid = "8f586378b4e144a9851e7b34d9b748ee";
 
         private static AddAndRemoveRequest _request;
         private static bool _checking;
@@ -30,17 +25,6 @@ namespace CWJ.UnityDevToolSetup
         {
             EditorApplication.delayCall += Initialize;
         }
-
-        [MenuItem(MenuPath, priority = 52)]
-        internal static void PrepareDependencies()
-        {
-            if (CanPrepareDependencies())
-                Start();
-        }
-
-        [MenuItem(MenuPath, true)]
-        private static bool CanPrepareDependencies() =>
-            !IsRunning && !AutoSetup.IsRunning && !PackageQueue.IsBusy && !EditorApplication.isPlayingOrWillChangePlaymode;
 
         private static void Initialize()
         {
@@ -56,7 +40,7 @@ namespace CWJ.UnityDevToolSetup
                     return;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(Marker));
-                File.WriteAllText(Marker, "Automatic preparation attempted. Use the CWJ/Package menu to retry.");
+                File.WriteAllText(Marker, "Automatic preparation attempted. Use Auto Install in the UnityDevTool Installer window to retry.");
                 Start();
             }
             catch (Exception error)
@@ -109,12 +93,10 @@ namespace CWJ.UnityDevToolSetup
                 EditorApplication.isPlayingOrWillChangePlaymode)
                 return;
 
-            if (long.TryParse(SessionState.GetString(ImportKey, ""), out long importDeadline))
+            if (TmpEssentials.IsImporting)
             {
-                if (HasTmpEssentials())
-                    Finish();
-                else if (DateTime.UtcNow.Ticks > importDeadline)
-                    Finish("TextMesh Pro Essential Resources import did not produce the expected assets.");
+                if (TmpEssentials.TryFinish(out string importError))
+                    Finish(importError);
                 return;
             }
 
@@ -174,7 +156,8 @@ namespace CWJ.UnityDevToolSetup
                     Finish(report);
                     return;
                 }
-                ImportTmpEssentials();
+                if (!TmpEssentials.TryImport(out string importError))
+                    Finish(importError);
             }
             catch (Exception error)
             {
@@ -182,45 +165,11 @@ namespace CWJ.UnityDevToolSetup
             }
         }
 
-        private static void ImportTmpEssentials()
-        {
-            if (HasTmpEssentials())
-            {
-                Finish();
-                return;
-            }
-
-            if (Directory.Exists("Assets/TextMesh Pro") || HasAsset(TmpSettingsGuid) || HasAsset(TmpFontGuid))
-            {
-                Finish("An incomplete TextMesh Pro Essentials import already exists. Review it before importing.");
-                return;
-            }
-
-            var ugui = PackageInfo.FindForAssetPath("Packages/com.unity.ugui/package.json");
-            string archive = ugui == null ? null : Path.Combine(
-                ugui.resolvedPath, "Package Resources", "TMP Essential Resources.unitypackage");
-            if (archive == null || !File.Exists(archive))
-            {
-                Finish("TMP Essential Resources archive was not found in uGUI.");
-                return;
-            }
-
-            //Import에서 domain reload가 일어나도 같은 리소스를 다시 가져오지 않음
-            SessionState.SetString(ImportKey, DateTime.UtcNow.AddSeconds(60).Ticks.ToString());
-            SetupLog.Add("TMP Essential Resources Import");
-            AssetDatabase.ImportPackage(archive, false);
-        }
-
-        private static bool HasTmpEssentials() => HasAsset(TmpSettingsGuid) && HasAsset(TmpFontGuid);
-
-        private static bool HasAsset(string guid) => !string.IsNullOrEmpty(AssetDatabase.GUIDToAssetPath(guid));
-
         private static void Finish(string error = null)
         {
             EditorApplication.update -= Tick;
             SessionState.EraseBool(StateKey);
             SessionState.EraseBool(AttemptKey);
-            SessionState.EraseString(ImportKey);
             _request = null;
             _checking = false;
             _generation++;

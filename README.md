@@ -18,7 +18,8 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 | 3. Root | `Assets/SideAssets` 또는 `Assets/SideAsset`을 자동으로 지정하고, 둘 다 없으면 `Assets/SideAssets`를 만듭니다. <br> Root 아래에 `CWJ/UnityDevTool/_EditorCache`와 설정 파일을 생성합니다. |
 | 4. Required Packages | 누락된 패키지와 최소 버전보다 낮은 패키지를 한 번에 설치합니다. |
 | 5. Input Define | Input System 설정이 'New'이면 기존 Define에 `USE_NEWINPUTSYSTEM`을 추가합니다. |
-| 6. UnityDevTool | 설치 권한을 확인하고 UnityDevTool을 설치합니다. 활성화 코드가 필요하면 창 위쪽에 입력 칸이 표시되고, 확인되면 이어서 진행합니다. |
+| 6. TMP Essential Resources | uGUI에 들어 있는 TMP Essential Resources를 `Assets/TextMesh Pro`로 가져옵니다. 이미 있으면 건너뜁니다. <br> 일부만 있거나 가져오지 못하면 로그에 원인을 남기고 다음 단계로 진행합니다. |
+| 7. UnityDevTool | 설치 권한을 확인하고 UnityDevTool을 설치합니다. 활성화 코드가 필요하면 창 위쪽에 입력 칸이 표시되고, 확인되면 이어서 진행합니다. |
 
 - 창 위쪽에 지금 해야 할 일, 현재 단계와 한 줄 상식, 진행 로그가 표시됩니다. 로그는 선택해서 복사할 수 있습니다.
 - 컴파일로 Editor가 다시 로드되거나 창을 닫아도 계속 진행합니다. Play 모드에서는 멈춰 있다가 종료하면 이어집니다.
@@ -30,7 +31,7 @@ Package Manager에서 **UnityDevToolInstaller → Open UnityDevTool Installer**�
 각 항목의 버튼으로 하나씩 진행할 수도 있습니다. 자동 진행 중에는 버튼이 비활성화됩니다.
 <br>**Set .NET Framework → 패키지별 Install → Prepare → Install UnityDevTool** 순서로 누릅니다. **Prepare**는 Root 폴더가 있어야 EditorCache를 만듭니다.
 <br>창을 다시 열면 **Prepare**를 한 번 눌러야 **Install UnityDevTool**이 활성화됩니다.
-<br>누락된 패키지는 **CWJ → Package → Prepare UnityDevTool Dependencies**로도 설치할 수 있으며, 이 메뉴는 기존 패키지 버전을 유지합니다.
+<br>TMP Essential Resources는 **Window → TextMeshPro → Import TMP Essential Resources**로 가져올 수 있으며, 없어도 UnityDevTool을 설치할 수 있습니다.
 
 ### 대기 중 한 줄 상식
 

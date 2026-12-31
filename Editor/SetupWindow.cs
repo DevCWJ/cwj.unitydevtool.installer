@@ -327,6 +327,8 @@ namespace CWJ.UnityDevToolSetup
             GUILayout.Space(6);
             DrawInput();
             GUILayout.Space(6);
+            DrawTmp();
+            GUILayout.Space(6);
             DrawTool();
             EditorGUILayout.EndScrollView();
         }
@@ -466,7 +468,7 @@ namespace CWJ.UnityDevToolSetup
             if (GUILayout.Button("Auto Install", GUILayout.Height(28)))
             {
                 if (EditorUtility.DisplayDialog("UnityDevTool 자동 설치",
-                    "API Compatibility Level, Root, 필수 패키지, Input Define을 준비하고 UnityDevTool을 설치합니다.\n진행하시겠습니까?",
+                    "API Compatibility Level, Root, 필수 패키지, Input Define, TMP Essential Resources를 준비하고 UnityDevTool을 설치합니다.\n진행하시겠습니까?",
                     "설치", "취소"))
                 {
                     AutoSetup.Start(RootPath);
@@ -680,6 +682,19 @@ namespace CWJ.UnityDevToolSetup
                     Recheck();
                 }
             }
+        }
+
+        /// <summary>
+        /// UnityDevTool 설치에 꼭 필요하지 않으므로 본체가 있으면 TMP가 없어도 PASS로 표시
+        /// </summary>
+        private void DrawTmp()
+        {
+            bool isReady = TmpEssentials.IsReady;
+            Section(SetupStep.TmpEssentials, isReady || _isToolInstalled);
+            string note = isReady ? "준비됨"
+                : TmpEssentials.IsPartial ? "일부만 있어 자동으로 가져오지 않습니다."
+                : "없음, " + TmpEssentials.MenuPath + "로도 가져올 수 있습니다.";
+            CheckRow(isReady, "TMP Essential Resources", note);
         }
 
         private string GetToolInstallBlocker()
