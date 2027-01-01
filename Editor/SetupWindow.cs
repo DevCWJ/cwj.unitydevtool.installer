@@ -52,7 +52,7 @@ namespace CWJ.UnityDevToolSetup
         private string _approvalStatus;
         private bool _lastApproved;
 
-        [MenuItem("CWJ/Package/UnityDevTool Installer", priority = 51)]
+        [MenuItem("CWJ/UnityDevTool Installer", priority = 51)]
         internal static void Open()
         {
             bool exists = HasOpenInstances<SetupWindow>();

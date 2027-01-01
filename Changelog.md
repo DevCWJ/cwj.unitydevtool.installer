@@ -1,6 +1,10 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.9 <commit> (27.01.01_15:56:21)
+## v1.0.14-alpha.10 <commit> (27.01.01_17:17:35)
+### Changed
+ - 메뉴 위치를 CWJ/Package/UnityDevTool Installer에서 CWJ/UnityDevTool Installer로 변경 (SetupWindow)
+
+## v1.0.14-alpha.9 <9daec3e> (27.01.01_15:56:21)
 ### Changed
  - 설치하는 LitMotion을 v2.0.2에서 최신 커밋(e014975)으로 변경 (UnityDevTool v26.12.69-alpha.208부터 필요)
 
