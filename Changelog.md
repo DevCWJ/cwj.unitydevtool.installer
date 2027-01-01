@@ -1,6 +1,10 @@
 #	UnityDevToolInstaller Changelog
 
-## v1.0.14-alpha.8 <commit> (26.12.31_18:54:30)
+## v1.0.14-alpha.9 <commit> (27.01.01_15:56:21)
+### Changed
+ - 설치하는 LitMotion을 v2.0.2에서 최신 커밋(e014975)으로 변경 (UnityDevTool v26.12.69-alpha.208부터 필요)
+
+## v1.0.14-alpha.8 <73a5acb> (26.12.31_18:54:30)
 ### Added
  - Editor가 멈춘 동안에도 로그를 마우스 휠과 스크롤바로 스크롤하는 기능 추가, 스크롤 위치는 창에 이어짐 (WaitOverlay, Windows)
 ### Changed

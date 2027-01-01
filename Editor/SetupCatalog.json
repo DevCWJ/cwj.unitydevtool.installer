@@ -28,7 +28,7 @@
       "id": "com.annulusgames.lit-motion",
       "displayName": "LitMotion",
       "source": "git",
-      "spec": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
+      "spec": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#e014975cd7d6d331a7260d8f146c1ed96ab313d7",
       "minVersion": "2.0.0"
     },
     {
